@@ -52,9 +52,9 @@ async function main() {
   console.log('play ->', (await call(active.s, 'action', { type: 'play', cardIds: [fake.id] })).ok);
   await until(() => lie(active).phase === 'paint', 'paint phase');
   console.log('others see endsAt hidden during paint:', others.every((o) => o.state!.endsAt === null));
-  console.log('bad stroke ->', (await call(active.s, 'action', { type: 'stroke', stroke: { color: '#00ff00', width: 10, points: [1, 1, 2, 2] } })).error);
+  console.log('bad stroke ->', (await call(active.s, 'action', { type: 'stroke', stroke: { color: '#00ff00', width: 8, points: [1, 1, 2, 2] } })).error);
   for (let i = 0; i < 5; i++) {
-    await call(active.s, 'action', { type: 'stroke', stroke: { color: '#ffffff', width: 22, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
+    await call(active.s, 'action', { type: 'stroke', stroke: { color: '#ffffff', width: 30, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
   }
   console.log('paintDone ->', (await call(active.s, 'action', { type: 'paintDone' })).ok);
   await until(() => lie(a).phase === 'inspect', 'inspect phase', 10000);

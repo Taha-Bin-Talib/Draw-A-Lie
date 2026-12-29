@@ -1,10 +1,42 @@
 {
-  "buildings": ["lighthouse", "castle", "igloo", "pyramid", "windmill", "skyscraper", "mosque", "barn", "tent", "bridge", "treehouse", "stadium"],
-  "animals": ["giraffe", "octopus", "penguin", "camel", "snail", "elephant", "peacock", "crocodile", "owl", "kangaroo", "bee", "shark"],
-  "food": ["pizza", "banana", "samosa", "ice cream", "burger", "watermelon", "noodles", "cupcake", "egg", "mango", "biryani", "donut"],
-  "vehicles": ["bicycle", "rickshaw", "helicopter", "submarine", "train", "hot air balloon", "tractor", "rocket", "sailboat", "skateboard", "bus", "motorbike"],
-  "household items": ["umbrella", "toothbrush", "kettle", "scissors", "lamp", "clock", "sofa", "ladder", "mirror", "bucket", "key", "fan"],
-  "nature": ["volcano", "rainbow", "cactus", "waterfall", "mushroom", "island", "tornado", "palm tree", "moon", "snowman", "river", "sunflower"],
-  "jobs": ["chef", "pilot", "doctor", "firefighter", "painter", "astronaut", "farmer", "magician", "pirate", "king", "police officer", "clown"],
-  "sports": ["cricket", "football", "boxing", "swimming", "tennis", "archery", "skiing", "surfing", "basketball", "bowling", "golf", "chess"]
+  "buildings": {
+    "lighthouse": "ships at night", "castle": "knights", "igloo": "Eskimo", "pyramid": "Egypt", "windmill": "Netherlands",
+    "skyscraper": "elevator", "mosque": "minaret", "barn": "farm animals", "tent": "camping", "bridge": "river crossing",
+    "treehouse": "branches", "stadium": "match day"
+  },
+  "animals": {
+    "giraffe": "long neck", "octopus": "eight arms", "penguin": "Antarctica", "camel": "desert", "snail": "slow shell",
+    "elephant": "trunk", "peacock": "feathers fan", "crocodile": "swamp teeth", "owl": "night bird", "kangaroo": "pouch",
+    "bee": "honey", "shark": "fin in the sea"
+  },
+  "food": {
+    "pizza": "slices", "banana": "yellow peel", "samosa": "triangle snack", "ice cream": "cone", "burger": "bun",
+    "watermelon": "seeds and summer", "noodles": "chopsticks", "cupcake": "frosting", "egg": "breakfast", "mango": "king of fruits",
+    "biryani": "rice dish", "donut": "hole"
+  },
+  "vehicles": {
+    "bicycle": "pedals", "rickshaw": "three wheels", "helicopter": "rotor blades", "submarine": "underwater", "train": "tracks",
+    "hot air balloon": "basket in the sky", "tractor": "fields", "rocket": "space launch", "sailboat": "wind", "skateboard": "tricks",
+    "bus": "school ride", "motorbike": "helmet"
+  },
+  "household items": {
+    "umbrella": "rain", "toothbrush": "bathroom", "kettle": "tea", "scissors": "cutting", "lamp": "light bulb",
+    "clock": "time", "sofa": "living room", "ladder": "climbing", "mirror": "reflection", "bucket": "water carrying",
+    "key": "lock", "fan": "breeze"
+  },
+  "nature": {
+    "volcano": "lava", "rainbow": "colours after rain", "cactus": "spikes", "waterfall": "falling water", "mushroom": "forest floor",
+    "island": "surrounded by sea", "tornado": "spinning wind", "palm tree": "beach", "moon": "night sky", "snowman": "winter",
+    "river": "flowing water", "sunflower": "yellow petals"
+  },
+  "jobs": {
+    "chef": "kitchen", "pilot": "aeroplane", "doctor": "hospital", "firefighter": "hose", "painter": "brush",
+    "astronaut": "space suit", "farmer": "crops", "magician": "rabbit in a hat", "pirate": "treasure", "king": "crown",
+    "police officer": "badge", "clown": "circus"
+  },
+  "sports": {
+    "cricket": "bat and wickets", "football": "goal", "boxing": "gloves", "swimming": "pool", "tennis": "racket",
+    "archery": "bow", "skiing": "snowy slope", "surfing": "waves", "basketball": "hoop", "bowling": "pins",
+    "golf": "hole in one", "chess": "checkmate"
+  }
 }

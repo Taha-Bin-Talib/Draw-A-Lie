@@ -30,11 +30,12 @@ export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.ran
 export const CARD_W = 250;
 export const CARD_H = 350;
 
-export const LIE_PALETTE = ['#c8102e', '#111111', '#ffffff'] as const; // red, black, white
+export const LIE_PALETTE = ["#880016", "#111111", "#ffffff"] as const; // card red, card black, paper white (the eraser)
 export const IMPOSTOR_PALETTE = [
   '#111111', '#ffffff', '#c8102e', '#f08a24', '#f2c12e', '#2e9e5b', '#2a6fdb', '#7b4bc4', '#8b5a2b',
 ] as const;
-export const BRUSH_SIZES = [4, 10, 22] as const;
+/** Brush widths. 8 matches the ink of the printed corner letters. */
+export const BRUSH_SIZES = [4, 8, 16, 30] as const;
 export const MAX_POINTS_PER_STROKE = 600;
 export const MAX_STROKES_PER_CANVAS = 400;
 
@@ -117,7 +118,8 @@ export interface LieState {
 
 // ---------- Who's the Impostor ----------
 
-export type ImpostorPhase = 'roles' | 'draw' | 'discuss' | 'vote' | 'voteResult' | 'guess' | 'end';
+/** 'discuss' is discussion and voting at once: chat, change your vote, it closes when time is up or everyone has voted. */
+export type ImpostorPhase = 'roles' | 'draw' | 'discuss' | 'voteResult' | 'guess' | 'end';
 
 export interface ImpostorState {
   kind: 'impostor';
@@ -136,7 +138,8 @@ export interface ImpostorState {
   /** Revealed at the end only. */
   impostorIds: string[] | null;
   word: string | null;
-  you: { role: 'innocent' | 'impostor'; word: string | null; votedFor: string | null };
+  /** Impostors get a hint close to the word instead of the word itself. */
+  you: { role: 'innocent' | 'impostor'; word: string | null; hint: string | null; votedFor: string | null };
 }
 
 export type GameState = LieState | ImpostorState;
@@ -183,10 +186,10 @@ export const TIMES = {
   reveal: 4,
   roundEnd: 6,
   roles: 6,
-  drawTurn: 15,
-  discuss: 60,
-  rediscuss: 30,
-  vote: 20,
+  drawTurn: 30,
+  /** Discussion and voting share one window. */
+  discuss: 90,
+  rediscuss: 45,
   voteResult: 5,
   guess: 25,
 };

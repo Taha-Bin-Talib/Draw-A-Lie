@@ -186,6 +186,10 @@ input:focus { border-color: var(--accent); }
 .paint { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 .paint-canvas { width: 100%; aspect-ratio: 250 / 350; border-radius: 12px; touch-action: none; display: block; box-shadow: 0 8px 20px rgba(0,0,0,.35); background: #fff; }
 .paint-canvas.editable { cursor: crosshair; }
+.paint-canvas.erasing { cursor: cell; }
+.eraser { display: flex; align-items: center; gap: .35rem; background: rgba(255,255,255,.1); color: #f6efe1; border: 2px solid transparent; border-radius: 999px; padding: .2em .75em .2em .45em; font-weight: 800; font-size: .85rem; }
+.eraser.on { border-color: var(--accent); background: rgba(232,161,58,.2); }
+.eraser-icon { width: 18px; height: 12px; border-radius: 3px; background: linear-gradient(90deg, #f4a6b8 0 55%, #e9e4f5 55%); transform: rotate(-25deg); box-shadow: 0 1px 0 rgba(0,0,0,.4); }
 .paint.big .paint-canvas { width: min(300px, 42vh); }
 .toolbar { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; justify-content: center; background: rgba(0,0,0,.35); padding: .45rem .7rem; border-radius: 999px; }
 .swatches, .sizes { display: flex; gap: .35rem; }

@@ -19,6 +19,7 @@ interface Props {
 }
 
 const SCALE = 2; // backing store resolution
+const PAPER = '#ffffff'; // the eraser paints with the card's paper colour
 
 export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
   for (const s of strokes) {
@@ -48,6 +49,9 @@ export function PaintCanvas({
   const current = useRef<Stroke | null>(null);
   const lastLive = useRef(0);
   const [color, setColor] = useState<string>(palette?.[0] ?? '#111111');
+  const [erasing, setErasing] = useState(false);
+  const canErase = !!palette?.includes(PAPER);
+  const inks = (palette ?? ['#111111']).filter((c) => c !== PAPER);
   const [width, setWidth] = useState<number>(BRUSH_SIZES[1]);
   const [bg, setBg] = useState<HTMLImageElement | null>(null);
 
@@ -69,11 +73,13 @@ export function PaintCanvas({
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, CARD_W, CARD_H);
     ctx.save();
-    roundRect(ctx, 0, 0, CARD_W, CARD_H, 16);
+    // Paint stays inside the printed border, like on the server's final card.
+    if (background) roundRect(ctx, 5.5, 5.5, CARD_W - 11, CARD_H - 11, 27.5);
+    else roundRect(ctx, 0, 0, CARD_W, CARD_H, 16);
     ctx.clip();
     if (bg) ctx.drawImage(bg, 0, 0, CARD_W, CARD_H);
     else {
-      ctx.fillStyle = '#fffdf7';
+      ctx.fillStyle = PAPER;
       ctx.fillRect(0, 0, CARD_W, CARD_H);
     }
     drawStrokes(ctx, strokes);
@@ -94,7 +100,7 @@ export function PaintCanvas({
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
     const [x, y] = toCard(e);
-    current.current = { color, width, points: [x, y] };
+    current.current = { color: erasing ? PAPER : color, width, points: [x, y] };
     redraw();
   };
 
@@ -138,7 +144,7 @@ export function PaintCanvas({
         ref={canvas}
         width={CARD_W * SCALE}
         height={CARD_H * SCALE}
-        className={editable ? 'paint-canvas editable' : 'paint-canvas'}
+        className={`paint-canvas ${editable ? 'editable' : ''} ${editable && erasing ? 'erasing' : ''}`}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={finish}
@@ -147,21 +153,29 @@ export function PaintCanvas({
       {editable && tools && (
         <div className="toolbar">
           <div className="swatches">
-            {(palette ?? ['#111111']).map((c) => (
+            {inks.map((c) => (
               <button
                 key={c}
-                className={`swatch ${c === color ? 'on' : ''}`}
+                className={`swatch ${c === color && !erasing ? 'on' : ''}`}
                 style={{ background: c }}
-                onClick={() => setColor(c)}
+                onClick={() => {
+                  setColor(c);
+                  setErasing(false);
+                }}
                 aria-label={`Colour ${c}`}
                 title={c}
               />
             ))}
           </div>
+          {canErase && (
+            <button className={`eraser ${erasing ? 'on' : ''}`} onClick={() => setErasing((e) => !e)} title="Eraser: rubs the ink off back to white paper">
+              <span className="eraser-icon" /> Eraser
+            </button>
+          )}
           <div className="sizes">
             {BRUSH_SIZES.map((w) => (
               <button key={w} className={`size ${w === width ? 'on' : ''}`} onClick={() => setWidth(w)} aria-label={`Brush ${w}`}>
-                <span style={{ width: w * 0.8 + 3, height: w * 0.8 + 3, background: color }} />
+                <span style={{ width: Math.min(24, w * 0.7 + 3), height: Math.min(24, w * 0.7 + 3), background: erasing ? PAPER : color }} />
               </button>
             ))}
           </div>

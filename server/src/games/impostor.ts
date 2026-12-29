@@ -8,7 +8,8 @@ import { shuffle, type Game, type GameHost, type Rng } from './host.ts';
 
 export const DRAW_ROUNDS = 3;
 export const POINTS = { votedImpostor: 5, survived: 8, guessed: 4 };
-export const WORDS = words as Record<string, string[]>;
+/** category -> word -> hint shown to the impostors */
+export const WORDS = words as Record<string, Record<string, string>>;
 
 /** 1 impostor for 3–4 players, 2 for 5–8. */
 export const impostorCount = (players: number) => (players >= 5 ? 2 : 1);
@@ -17,7 +18,7 @@ export const normalizeWord = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g
 export interface ImpostorOptions {
   rng?: Rng;
   /** Force a word, for tests. */
-  word?: { category: string; word: string };
+  word?: { category: string; word: string; hint?: string };
 }
 
 export class Impostor implements Game {
@@ -25,6 +26,7 @@ export class Impostor implements Game {
   private impostors: Set<string>;
   private category: string;
   private word: string;
+  private hint: string;
   private order: string[];
   private drawRound = 1;
   private drawPos = 0;
@@ -43,11 +45,13 @@ export class Impostor implements Game {
     if (opts.word) {
       this.category = opts.word.category;
       this.word = opts.word.word;
+      this.hint = opts.word.hint ?? WORDS[this.category]?.[this.word] ?? this.category;
     } else {
       const cats = Object.keys(WORDS);
       this.category = cats[Math.floor(rng() * cats.length)];
-      const list = WORDS[this.category];
+      const list = Object.keys(WORDS[this.category]);
       this.word = list[Math.floor(rng() * list.length)];
+      this.hint = WORDS[this.category][this.word];
     }
     this.order = players.slice();
     for (const p of players) this.canvases.set(p, []);
@@ -82,18 +86,12 @@ export class Impostor implements Game {
     this.beginDrawTurn();
   }
 
+  /** Discussion and voting happen together. Votes can change until time runs out or everyone has voted. */
   private beginDiscussion(seconds: number) {
     this.phase = 'discuss';
     this.votes.clear();
-    this.host.event('Discussion time — who is faking it?');
-    this.host.setTimer(seconds, () => this.beginVote());
-    this.host.changed();
-  }
-
-  private beginVote() {
-    this.phase = 'vote';
-    this.votes.clear();
-    this.host.setTimer(TIMES.vote, () => this.tally());
+    this.host.event('Discuss and vote — who is faking it?');
+    this.host.setTimer(seconds, () => this.tally());
     this.host.changed();
   }
 
@@ -167,7 +165,7 @@ export class Impostor implements Game {
         return null;
       }
       case 'vote': {
-        if (this.phase !== 'vote') return 'Voting is not open.';
+        if (this.phase !== 'discuss') return 'Voting is not open.';
         if (this.out.has(playerId)) return "You're out.";
         if (playerId === action.targetId) return "You can't vote for yourself.";
         if (!this.players.includes(action.targetId) || this.out.has(action.targetId)) return 'Invalid vote.';
@@ -221,7 +219,12 @@ export class Impostor implements Game {
       winner: this.winner,
       impostorIds: ended ? [...this.impostors] : null,
       word: ended ? this.word : null,
-      you: { role: isImp ? 'impostor' : 'innocent', word: isImp ? null : this.word, votedFor: this.votes.get(viewerId) ?? null },
+      you: {
+        role: isImp ? 'impostor' : 'innocent',
+        word: isImp ? null : this.word,
+        hint: isImp ? this.hint : null,
+        votedFor: this.votes.get(viewerId) ?? null,
+      },
     };
   }
 

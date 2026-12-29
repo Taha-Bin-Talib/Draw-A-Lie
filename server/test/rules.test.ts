@@ -27,7 +27,7 @@ function fakeHost() {
   return host;
 }
 
-const stroke = { color: '#c8102e', width: 10, points: [10, 10, 50, 60] };
+const stroke = { color: '#111111', width: 8, points: [10, 10, 50, 60] };
 const render = (c: Card, s: unknown[]) => `${c.rank}${c.suit}:${s.length}`;
 
 describe('deck', () => {
@@ -189,6 +189,7 @@ describe("Who's the Impostor", () => {
       const v = g.view(p);
       expect(v.category).toBe('buildings');
       expect(v.you.word).toBe(imps.includes(p) ? null : 'lighthouse');
+      expect(v.you.hint).toBe(imps.includes(p) ? 'ships at night' : null);
       expect(v.impostorIds).toBeNull();
     }
   });
@@ -212,7 +213,7 @@ describe("Who's the Impostor", () => {
 
   it('innocents win when every impostor is voted out and none guesses', () => {
     skipDrawing();
-    host.expire(); // discussion → vote
+    expect(g.view('a').phase).toBe('discuss'); // discussion and voting share one phase
     const [i1, i2] = [...g._debug().impostors];
     const innocents = players.filter((p) => p !== i1 && p !== i2);
     const voteAll = (target: string) => {
@@ -225,7 +226,6 @@ describe("Who's the Impostor", () => {
     expect(g.view('a').phase).toBe('guess');
     g.handle(i1, { type: 'guess', text: 'castle' });
     expect(g.view('a').phase).toBe('discuss');
-    host.expire();
     voteAll(i2);
     host.expire();
     g.handle(i2, { type: 'guess', text: 'pyramid' });
@@ -237,7 +237,6 @@ describe("Who's the Impostor", () => {
 
   it('a caught impostor who guesses the word wins for the impostors', () => {
     skipDrawing();
-    host.expire();
     const [i1, i2] = [...g._debug().impostors];
     for (const p of players) g.handle(p, { type: 'vote', targetId: p === i1 ? i2 : i1 });
     host.expire();
@@ -249,11 +248,19 @@ describe("Who's the Impostor", () => {
 
   it('a tie means nobody is out and the impostors survive', () => {
     skipDrawing();
-    host.expire();
-    host.expire(); // vote timer runs out with no votes
+    host.expire(); // discussion time runs out with no votes
     expect(g.view('a').lastVote!.targetId).toBeNull();
     host.expire();
     expect(g.view('a').winner).toBe('impostors');
+  });
+
+  it('players can vote and change their vote while the discussion runs', () => {
+    skipDrawing();
+    expect(g.handle('a', { type: 'vote', targetId: 'b' })).toBeNull();
+    expect(g.view('a').you.votedFor).toBe('b');
+    expect(g.handle('a', { type: 'vote', targetId: 'c' })).toBeNull();
+    expect(g.view('a').you.votedFor).toBe('c');
+    expect(g.view('a').phase).toBe('discuss');
   });
 
   it('supports 8 players with 2 impostors', () => {

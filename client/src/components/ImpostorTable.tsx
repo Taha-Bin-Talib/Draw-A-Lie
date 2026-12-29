@@ -18,7 +18,7 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
     if (g.phase === 'end') sfx('win');
   }, [g.phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const total = { roles: TIMES.roles, draw: TIMES.drawTurn, discuss: TIMES.discuss, vote: TIMES.vote, voteResult: TIMES.voteResult, guess: TIMES.guess, end: 1 }[g.phase];
+  const total = { roles: TIMES.roles, draw: TIMES.drawTurn, discuss: g.out.length ? TIMES.rediscuss : TIMES.discuss, voteResult: TIMES.voteResult, guess: TIMES.guess, end: 1 }[g.phase];
 
   const headline = (() => {
     switch (g.phase) {
@@ -27,9 +27,11 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
       case 'draw':
         return g.drawerId === me ? `Your turn — add to your drawing (round ${g.drawRound}/3)` : `${name(g.drawerId)} is drawing… (round ${g.drawRound}/3)`;
       case 'discuss':
-        return 'Discuss! Who is faking it?';
-      case 'vote':
-        return iAmOut ? 'The others are voting…' : g.you.votedFor ? `You voted for ${name(g.you.votedFor)}. Waiting for others…` : 'Vote: click the player you think is an impostor';
+        return iAmOut
+          ? 'The others are discussing and voting…'
+          : g.you.votedFor
+            ? `You voted for ${name(g.you.votedFor)} — keep talking, you can change it`
+            : 'Discuss and vote: click who you think is an impostor';
       case 'voteResult':
         return g.lastVote?.targetId ? `${name(g.lastVote.targetId)} was ${g.lastVote.wasImpostor ? 'an IMPOSTOR!' : 'innocent.'}` : 'Tie — nobody is out.';
       case 'guess':
@@ -43,14 +45,15 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
     <div className="imp">
       <div className="imp-top">
         <div className={`role-card ${g.you.role}`}>
-          <span className="muted">{g.you.role === 'impostor' ? 'Impostor · category only' : 'Secret word'}</span>
-          <b>{g.you.word ?? g.category}</b>
+          <span className="muted">{g.you.role === 'impostor' ? 'Impostor · your hint' : 'Secret word'}</span>
+          <b>{g.you.role === 'impostor' ? g.you.hint : g.you.word}</b>
           <span className="cat">Category: {g.category}</span>
         </div>
         <div className="imp-head">
           <h2>{headline}</h2>
-          {g.phase === 'draw' && g.drawerId === me && <p className="muted">15 seconds per turn. Drawings build up over three rounds.</p>}
-          {g.phase === 'roles' && g.you.role === 'impostor' && <p className="muted">Watch what the others draw, blend in, and try to work out the word.</p>}
+          {g.phase === 'draw' && g.drawerId === me && <p className="muted">30 seconds per turn. Drawings build up over three rounds.</p>}
+          {g.phase === 'discuss' && <p className="muted">Chat on the right. Voting closes when time runs out or everyone has voted.</p>}
+          {g.phase === 'roles' && g.you.role === 'impostor' && <p className="muted">You don't know the word, only a hint close to it. Watch what the others draw, blend in, and work it out.</p>}
           {g.phase === 'end' && (
             <p>
               The word was <b>{g.word}</b>. Impostor{(g.impostorIds?.length ?? 0) > 1 ? 's' : ''}: <b>{g.impostorIds?.map(name).join(' & ')}</b>
@@ -79,18 +82,18 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
           const p = player(id);
           if (!p) return null;
           const drawing = g.phase === 'draw' && g.drawerId === id;
-          const canVote = g.phase === 'vote' && !iAmOut && id !== me && !g.out.includes(id);
+          const canVote = g.phase === 'discuss' && !iAmOut && id !== me && !g.out.includes(id);
           const isImp = g.impostorIds?.includes(id);
           return (
             <div
               key={id}
-              className={`canvas-tile ${drawing ? 'drawing' : ''} ${canVote ? 'votable' : ''} ${g.phase === 'vote' && g.you.votedFor === id ? 'voted' : ''} ${g.out.includes(id) ? 'out' : ''} ${isImp ? 'imp-reveal' : ''}`}
+              className={`canvas-tile ${drawing ? 'drawing' : ''} ${canVote ? 'votable' : ''} ${g.phase === 'discuss' && g.you.votedFor === id ? 'voted' : ''} ${g.out.includes(id) ? 'out' : ''} ${isImp ? 'imp-reveal' : ''}`}
               onClick={canVote ? () => act({ type: 'vote', targetId: id }) : undefined}
             >
               <div className="tile-head">
                 <Avatar player={p} size={26} />
                 <b>{p.name}{id === me ? ' (you)' : ''}</b>
-                {g.voted.includes(id) && g.phase === 'vote' && <span className="tag">voted</span>}
+                {g.voted.includes(id) && g.phase === 'discuss' && <span className="tag">voted</span>}
                 {g.out.includes(id) && <span className="tag bad">caught</span>}
                 {isImp && <span className="tag bad">impostor</span>}
                 {g.phase === 'voteResult' && g.lastVote?.tally[id] ? <span className="tag">{g.lastVote.tally[id]} vote{g.lastVote.tally[id] > 1 ? 's' : ''}</span> : null}

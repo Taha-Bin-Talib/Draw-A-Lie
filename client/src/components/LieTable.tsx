@@ -164,7 +164,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
           Make this {RANK_LABEL[paint.card.rank]}{SUIT_SYMBOL[paint.card.suit]} look like a <span className="hl">{targetWords}</span>
         </h2>
         <p className="muted">
-          Fake {paint.index + 1} of {paint.total}. Cover the corners and the pips. White paints over anything.
+          Fake {paint.index + 1} of {paint.total}. Rub out the printed rank and suit with the eraser, then paint the new ones in both corners and the middle.
         </p>
       </div>
       <PaintCanvas
