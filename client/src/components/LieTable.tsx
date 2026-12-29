@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   LIE_PALETTE, RANK_LABEL, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode, cardImageUrl,
   type Card, type ClientState, type LieState, type PublicPlayer, type Stroke,
@@ -7,6 +7,33 @@ import { act, emit } from '../net.ts';
 import type { Mood } from './clay.tsx';
 import { Avatar, Timer, sfx } from './common.tsx';
 import { PaintCanvas } from './PaintCanvas.tsx';
+
+const Table3D = lazy(() => import('../three/Table3D.tsx'));
+
+/** Does this device have WebGL at all? */
+const hasWebGL = (() => {
+  try {
+    const c = document.createElement('canvas');
+    return !!(c.getContext('webgl2') || c.getContext('webgl'));
+  } catch {
+    return false;
+  }
+})();
+const VIEW_KEY = 'draw-a-lie:view';
+
+/** If the 3D scene crashes on some device, fall back to the flat table instead of a blank screen. */
+class Fallback extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 type NameOf = (id: string | null) => string;
 
@@ -74,7 +101,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
 
   return (
     <div className="lie-table">
-      <RoundTable state={state} g={g} me={me} name={name} seconds={seconds} total={total} targetWords={targetWords}
+      <TableView state={state} g={g} me={me} name={name} seconds={seconds} total={total} targetWords={targetWords}
         picking={picking} onCard={(i) => (picking ? call(i) : setZoom(i))} />
 
       <ActionBar g={g} me={me} name={name} targetWords={targetWords} sel={sel} picking={picking}
@@ -139,18 +166,15 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   );
 }
 
-// ---------- the round table with seats around it ----------
+// ---------- the table: 3D when the device can, flat otherwise ----------
 
-function RoundTable({ state, g, me, name, seconds, total, targetWords, picking, onCard }: {
+type TableProps = {
   state: ClientState; g: LieState; me: string; name: NameOf; seconds: number | null; total: number; targetWords: string;
   picking: boolean; onCard: (i: number) => void;
-}) {
-  const players = state.players;
-  const myIdx = Math.max(0, players.findIndex((p) => p.id === me));
-  const n = players.length;
-  const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
+};
 
-  const moodOf = (id: string): Mood => {
+function moodFor(g: LieState) {
+  return (id: string): Mood => {
     const rev = g.play?.revealed;
     if (g.phase === 'reveal' && rev && g.play) {
       if (id === g.play.playerId) return rev.painted ? 'shock' : 'happy';
@@ -161,6 +185,70 @@ function RoundTable({ state, g, me, name, seconds, total, targetWords, picking, 
     if (g.phase === 'respond' && id === g.play?.playerId) return 'sly';
     return 'neutral';
   };
+}
+
+function turnLabelFor(g: LieState) {
+  return (id: string) =>
+    id === g.activeId && (g.phase === 'lead' || g.phase === 'respond' || g.phase === 'paint')
+      ? g.phase === 'respond' ? 'deciding' : g.phase === 'paint' ? 'painting' : 'to play'
+      : null;
+}
+
+function TableView(props: TableProps) {
+  const [view, setView] = useState<'3d' | '2d'>(() => {
+    try {
+      const saved = localStorage.getItem(VIEW_KEY);
+      if (saved === '2d' || saved === '3d') return hasWebGL ? saved : '2d';
+    } catch { /* storage unavailable */ }
+    return hasWebGL ? '3d' : '2d';
+  });
+  const choose = (v: '3d' | '2d') => {
+    setView(v);
+    try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable */ }
+  };
+  const toggle = hasWebGL && (
+    <button className="view-toggle" onClick={() => choose(view === '3d' ? '2d' : '3d')} aria-label={view === '3d' ? 'Switch to the flat table' : 'Switch to the 3D table'}>
+      {view === '3d' ? '2D' : '3D'}
+    </button>
+  );
+  if (view === '2d') return <div className="table-host">{toggle}<RoundTable {...props} /></div>;
+  const { state, g, me, name, seconds, total, targetWords, picking, onCard } = props;
+  const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
+  return (
+    <div className="table-host table3d">
+      <Fallback onError={() => choose('2d')}>
+        <Suspense fallback={<div className="table3d-loading">Setting the table…</div>}>
+          <Table3D players={state.players} me={me} g={g} moodOf={moodFor(g)} turnLabel={turnLabelFor(g)} picking={picking} onCard={onCard} />
+        </Suspense>
+      </Fallback>
+      <div className="hud-top">
+        <div className="target">
+          <span>Target</span>
+          <b className={g.target.suit === 'H' || g.target.suit === 'D' ? 'red' : ''}>{target}</b>
+        </div>
+        <div className="felt-meta">
+          <span>{g.pileCount} in the pile</span>
+          <span>Round {g.round} of 3</span>
+        </div>
+        <Timer seconds={seconds} total={total} />
+      </div>
+      <div className="hud-center">
+        <TableCenter g={g} me={me} name={name} targetWords={targetWords} picking={picking} onCard={onCard} noCards />
+      </div>
+      {toggle}
+    </div>
+  );
+}
+
+// ---------- the flat round table with seats around it ----------
+
+function RoundTable({ state, g, me, name, seconds, total, targetWords, picking, onCard }: TableProps) {
+  const players = state.players;
+  const myIdx = Math.max(0, players.findIndex((p) => p.id === me));
+  const n = players.length;
+  const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
+
+  const moodOf = moodFor(g);
 
   return (
     <div className="table-wrap" style={{ ['--seats' as string]: n }}>
@@ -211,8 +299,10 @@ function Seat({ p, g, me, mood, style }: { p: PublicPlayer; g: LieState; me: str
   );
 }
 
-function TableCenter({ g, me, name, targetWords, picking, onCard }: {
+function TableCenter({ g, me, name, targetWords, picking, onCard, noCards }: {
   g: LieState; me: string; name: NameOf; targetWords: string; picking: boolean; onCard: (i: number) => void;
+  /** The 3D table draws the cards itself: only show the words. */
+  noCards?: boolean;
 }) {
   const play = g.play;
   const rev = play?.revealed;
@@ -269,7 +359,7 @@ function TableCenter({ g, me, name, targetWords, picking, onCard }: {
           {play.playerId === me ? 'You' : name(play.playerId)} {play.playerId === me ? 'claim' : 'claims'} {play.count > 1 ? `${play.count} × ` : ''}{targetWords}
         </p>
       )}
-      <div className={`flat-row ${picking ? 'picking' : ''}`}>
+      {!noCards && <div className={`flat-row ${picking ? 'picking' : ''}`}>
         {play.images.map((src, i) => {
           const isRevealed = rev?.index === i;
           return (
@@ -281,7 +371,7 @@ function TableCenter({ g, me, name, targetWords, picking, onCard }: {
             </button>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

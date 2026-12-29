@@ -48,6 +48,7 @@ The server is authoritative. Clients only send actions (`play`, `stroke`, `call`
 - **Hidden truth:** the server alone knows hands and which played cards are fakes. When cards hit the table, the server flattens every card (real or painted) through the same SVG → PNG renderer (`server/src/render.ts`) and sends only the pictures. The card under the paint never reaches other players until a call reveals it.
 - **Fair painting:** cards are cream paper with a thin double border, a framed suit in the middle and a painted rank in the top-left, all generated as SVG paths in `server/src/render.ts` (no fonts or card libraries). The rank uses the same 10px round brush and the same red, black and paper colours a painter gets, and the eraser paints the card's own paper colour. The cut edge and the printed border sit above the paint, so they can't be erased.
 - **No timing tells:** every played card gets a paint turn, real ones included, so honest players can add decoy strokes and picking up the brush doesn't mean lying. Every play also lasts at least 6 seconds, and other players never see the per-card paint timer.
+- **3D table:** The Art of Lying plays in a 3D card room built with Three.js (`@react-three/fiber`): a round maroon felt table with a padded wooden rim under a hanging lamp, clay people in chairs who breathe, lean in on their turn, turn their heads toward whoever is playing and react to calls, and real 3D cards that are thrown from the player's seat onto the table and lift and flip to show what was under the paint. Everything is modelled in code (`client/src/three/`), so there are no model files. The 3D code loads on demand, lowers its resolution and drops shadows on devices that struggle, and the **2D** button (or a device without WebGL) switches to the flat table.
 - **Look:** a dim clay card room: warm brown walls, a round maroon felt table with a pale painted rim, cream cards, clay people with googly eyes whose faces react to calls, chunky display type, a paint studio (paint pots down the side, undo / redo / brush size / eraser tiles) and a BLUFF! banner when a call lands. Chat and the game log sit behind a button in the bottom-left corner.
 - **Sync timers:** every timer runs on the server and is broadcast as ticks, so lag can't buy extra time.
 - **Moderation:** a report button on drawings appends the report plus the player's strokes to `server/data/reports.jsonl`.
@@ -66,6 +67,7 @@ server/src/words.json       Impostor categories and words
 server/test/rules.test.ts   unit tests for both rules engines
 server/scripts/smoke.ts     end-to-end bot test against a running server
 client/src/                 React UI (Home, Lobby, LieTable, ImpostorTable, PaintCanvas)
+client/src/three/           the 3D table, room, cards and clay people
 ```
 
 ### Tests
