@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BRUSH_SIZES, CARD_H, CARD_W, MAX_POINTS_PER_STROKE, type Stroke } from '../../../shared/types.ts';
+import { BRUSH_SIZES, CARD_COLORS, CARD_H, CARD_W, MAX_POINTS_PER_STROKE, type Stroke } from '../../../shared/types.ts';
 
 interface Props {
   /** Image painted over (a card face). Omit for a blank sheet. */
@@ -13,15 +13,23 @@ interface Props {
   editable: boolean;
   onStroke?: (s: Stroke) => void;
   onUndo?: () => void;
+  onRedo?: () => void;
+  canRedo?: boolean;
   onLive?: (s: Stroke) => void;
   className?: string;
-  /** Show the brush toolbar under the canvas. */
+  /** Show the painting tools. */
   tools?: boolean;
+  /** 'studio': paint pots down the left and tool tiles on top (card painting). 'bar': one row underneath. */
+  layout?: 'studio' | 'bar';
   extraTools?: React.ReactNode;
 }
 
 const SCALE = 2; // backing store resolution
-const PAPER = '#ffffff'; // the eraser paints with the card's paper colour
+const SHEET = '#ffffff'; // a blank drawing sheet
+
+const NAMES: Record<string, string> = {
+  [CARD_COLORS.red]: 'Red', [CARD_COLORS.ink]: 'Black', [CARD_COLORS.green]: 'Green', '#111111': 'Black', '#ffffff': 'White',
+};
 
 export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
   for (const s of strokes) {
@@ -44,16 +52,30 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
   }
 }
 
+const Icon = {
+  undo: <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" />,
+  redo: <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" />,
+  eraser: <path d="M7 20h12M5.5 14.5l8-8a2 2 0 012.8 0l2.2 2.2a2 2 0 010 2.8L12 18H8.5z" />,
+};
+const Svg = ({ children }: { children: React.ReactNode }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {children}
+  </svg>
+);
+
 export function PaintCanvas({
-  background, overlay, strokes, liveStroke, palette, editable, onStroke, onUndo, onLive, className, tools = true, extraTools,
+  background, overlay, strokes, liveStroke, palette, editable, onStroke, onUndo, onRedo, canRedo, onLive, className, tools = true,
+  layout = 'bar', extraTools,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null);
   const lastLive = useRef(0);
+  // On a card the eraser paints the card's own paper colour; on a blank sheet, white.
+  const paper = background ? CARD_COLORS.paper : SHEET;
   const [color, setColor] = useState<string>(palette?.[0] ?? '#111111');
   const [erasing, setErasing] = useState(false);
-  const canErase = !!palette?.includes(PAPER);
-  const inks = (palette ?? ['#111111']).filter((c) => c !== PAPER);
+  const canErase = !!palette?.includes(paper);
+  const inks = (palette ?? ['#111111']).filter((c) => c !== paper);
   const [width, setWidth] = useState<number>(BRUSH_SIZES[1]);
   const [bg, setBg] = useState<HTMLImageElement | null>(null);
   const [over, setOver] = useState<HTMLImageElement | null>(null);
@@ -83,12 +105,12 @@ export function PaintCanvas({
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, CARD_W, CARD_H);
     ctx.save();
-    if (background) roundRect(ctx, 3, 3, CARD_W - 6, CARD_H - 6, 30);
+    if (background) roundRect(ctx, 2, 2, CARD_W - 4, CARD_H - 4, 12);
     else roundRect(ctx, 0, 0, CARD_W, CARD_H, 16);
     ctx.clip();
     if (bg) ctx.drawImage(bg, 0, 0, CARD_W, CARD_H);
     else {
-      ctx.fillStyle = PAPER;
+      ctx.fillStyle = paper;
       ctx.fillRect(0, 0, CARD_W, CARD_H);
     }
     drawStrokes(ctx, strokes);
@@ -110,7 +132,7 @@ export function PaintCanvas({
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
     const [x, y] = toCard(e);
-    current.current = { color: erasing ? PAPER : color, width, points: [x, y] };
+    current.current = { color: erasing ? paper : color, width, points: [x, y] };
     redraw();
   };
 
@@ -139,59 +161,106 @@ export function PaintCanvas({
   useEffect(() => {
     if (!editable) return;
     const key = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === 'z' && !e.shiftKey) {
         e.preventDefault();
         onUndo?.();
+      } else if ((k === 'z' && e.shiftKey) || k === 'y') {
+        e.preventDefault();
+        onRedo?.();
       }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [editable, onUndo]);
+  }, [editable, onUndo, onRedo]);
+
+  const pickInk = (c: string) => {
+    setColor(c);
+    setErasing(false);
+  };
+  const nextSize = () => setWidth((w) => BRUSH_SIZES[(BRUSH_SIZES.indexOf(w as (typeof BRUSH_SIZES)[number]) + 1) % BRUSH_SIZES.length]);
+  const dot = Math.min(26, width * 0.75 + 4);
+
+  const canvasEl = (
+    <canvas
+      ref={canvas}
+      width={CARD_W * SCALE}
+      height={CARD_H * SCALE}
+      className={`paint-canvas ${editable ? 'editable' : ''} ${editable && erasing ? 'erasing' : ''}`}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={finish}
+      onPointerCancel={finish}
+    />
+  );
+
+  if (editable && tools && layout === 'studio') {
+    return (
+      <div className={`studio ${className ?? ''}`}>
+        <div className="studio-top">
+          <span className="studio-label">Paint</span>
+          {onUndo && (
+            <button className="tile" onClick={onUndo} disabled={!strokes.length} aria-label="Undo" title="Undo (Ctrl+Z)">
+              <Svg>{Icon.undo}</Svg>
+            </button>
+          )}
+          {onRedo && (
+            <button className="tile" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)">
+              <Svg>{Icon.redo}</Svg>
+            </button>
+          )}
+          <button className="tile" onClick={nextSize} aria-label={`Brush size ${width}, tap for the next size`} title="Brush size">
+            <span className="size-dot" style={{ width: dot, height: dot, background: erasing ? paper : color }} />
+          </button>
+          {canErase && (
+            <button className={`tile ${erasing ? 'on' : ''}`} onClick={() => setErasing((x) => !x)} aria-label="Eraser" aria-pressed={erasing} title="Eraser: rubs ink back to bare card">
+              <Svg>{Icon.eraser}</Svg>
+            </button>
+          )}
+        </div>
+        <div className="studio-body">
+          <div className="pots" role="radiogroup" aria-label="Paint colour">
+            {inks.map((c) => (
+              <button
+                key={c}
+                role="radio"
+                aria-checked={c === color && !erasing}
+                aria-label={NAMES[c] ?? c}
+                className={`pot ${c === color && !erasing ? 'on' : ''}`}
+                style={{ ['--pot' as string]: c }}
+                onClick={() => pickInk(c)}
+              />
+            ))}
+          </div>
+          {canvasEl}
+        </div>
+        {extraTools && <div className="studio-actions">{extraTools}</div>}
+      </div>
+    );
+  }
 
   return (
     <div className={`paint ${className ?? ''}`}>
-      <canvas
-        ref={canvas}
-        width={CARD_W * SCALE}
-        height={CARD_H * SCALE}
-        className={`paint-canvas ${editable ? 'editable' : ''} ${editable && erasing ? 'erasing' : ''}`}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={finish}
-        onPointerCancel={finish}
-      />
+      {canvasEl}
       {editable && tools && (
         <div className="toolbar">
           <div className="swatches">
             {inks.map((c) => (
-              <button
-                key={c}
-                className={`swatch ${c === color && !erasing ? 'on' : ''}`}
-                style={{ background: c }}
-                onClick={() => {
-                  setColor(c);
-                  setErasing(false);
-                }}
-                aria-label={`Colour ${c}`}
-                title={c}
-              />
+              <button key={c} className={`pot small ${c === color && !erasing ? 'on' : ''}`} style={{ ['--pot' as string]: c }} onClick={() => pickInk(c)} aria-label={NAMES[c] ?? `Colour ${c}`} />
             ))}
           </div>
           {canErase && (
-            <button className={`eraser ${erasing ? 'on' : ''}`} onClick={() => setErasing((e) => !e)} title="Eraser: rubs the ink off back to white paper">
-              <span className="eraser-icon" /> Eraser
+            <button className={`tile small ${erasing ? 'on' : ''}`} onClick={() => setErasing((x) => !x)} aria-label="Eraser" aria-pressed={erasing}>
+              <Svg>{Icon.eraser}</Svg>
             </button>
           )}
-          <div className="sizes">
-            {BRUSH_SIZES.map((w) => (
-              <button key={w} className={`size ${w === width ? 'on' : ''}`} onClick={() => setWidth(w)} aria-label={`Brush ${w}`}>
-                <span style={{ width: Math.min(24, w * 0.7 + 3), height: Math.min(24, w * 0.7 + 3), background: erasing ? PAPER : color }} />
-              </button>
-            ))}
-          </div>
+          <button className="tile small" onClick={nextSize} aria-label={`Brush size ${width}, tap for the next size`}>
+            <span className="size-dot" style={{ width: dot * 0.8, height: dot * 0.8, background: erasing ? paper : color }} />
+          </button>
           {onUndo && (
-            <button className="btn ghost small" onClick={onUndo} disabled={!strokes.length} title="Undo (Ctrl+Z)">
-              ↶ Undo
+            <button className="tile small" onClick={onUndo} disabled={!strokes.length} aria-label="Undo">
+              <Svg>{Icon.undo}</Svg>
             </button>
           )}
           {extraTools}

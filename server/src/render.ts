@@ -2,18 +2,23 @@
 // Every card that lands on the table — real or painted — goes through this one pipeline and is
 // flattened to a PNG, so clients never receive the hidden card underneath a paint job.
 import { Resvg } from '@resvg/resvg-js';
-import { CARD_H, CARD_W, cardCode, type Card, type Stroke, type Suit } from '../../shared/types.ts';
-import { densify, flatten, hashString, place, rng, roundedRect, toD, wobble, type Poly } from './handdrawn.ts';
+import { CARD_COLORS, CARD_H, CARD_W, cardCode, type Card, type Stroke, type Suit } from '../../shared/types.ts';
+import { densify, flatten, hashString, place, rng, roundedRect, toD, wobble } from './handdrawn.ts';
 
 // The look of every card is built from the same ingredients a painter has: round brush strokes
 // in the game's red and black on white paper. That keeps a good forgery hard to spot.
-export const RED = '#900020';
-export const BLACK = '#000000';
+// Card look: cream paper, a thin double border, a framed suit in the middle and a painted rank in the top-left.
+// The colours are the same ones the painter gets, so a careful forgery matches the print.
+export const RED = CARD_COLORS.red;
+export const BLACK = CARD_COLORS.ink;
+const PAPER = CARD_COLORS.paper;
+const LINE = '#8e8574'; // the printed frame lines
+const EDGE = '#b5ab98'; // the card's cut edge
 /** Stroke width of the rank lettering — the same as one of the paint brush sizes. */
-export const INK_WIDTH = 8;
+export const INK_WIDTH = 10;
 const suitColor = (s: Suit) => (s === 'H' || s === 'D' ? RED : BLACK);
 
-/** Hand-lettered ranks, drawn as brush strokes in a 30×46 box. */
+/** Painted ranks: rounded brush strokes in a 30×46 box. */
 const GLYPHS: Record<number, { d: string; w: number }> = {
   1: { w: 28, d: 'M2 46 L14 0 L26 46 M6.5 30 L21.5 30' },
   2: { w: 28, d: 'M3 11 C3 2 25 -2 25 12 C25 22 10 32 3 46 L27 46' },
@@ -30,85 +35,71 @@ const GLYPHS: Record<number, { d: string; w: number }> = {
   13: { w: 28, d: 'M4 0 L4 46 M26 0 L5 26 M12 18 L28 46' },
 };
 
-/** Suit shapes in a 100×100 box, slightly uneven like a hand-painted pip. */
+/** Suit shapes in a 100×100 box. */
 const SUIT_SHAPES: Record<Suit, string> = {
-  H: 'M50 90 C38 79 14 66 10 45 C6 25 17 12 30 12 C40 12 47 20 50 29 C54 18 62 10 74 11 C88 12 95 26 91 43 C87 64 64 77 50 90 Z',
-  D: 'M52 6 C62 22 76 36 92 50 C76 62 62 76 50 94 C40 78 26 64 8 50 C24 38 40 24 52 6 Z',
+  H: 'M50 90 C36 78 8 62 8 38 C8 22 19 12 31 12 C40 12 46 18 50 26 C54 18 60 12 69 12 C81 12 92 22 92 38 C92 62 64 78 50 90 Z',
+  D: 'M50 6 C60 24 74 38 90 50 C74 62 60 76 50 94 C40 76 26 62 10 50 C26 38 40 24 50 6 Z',
   S: 'M50 6 C40 26 12 42 12 62 C12 74 22 80 32 78 C40 77 45 72 48 66 C47 78 42 86 34 92 L68 92 C58 86 53 78 52 66 C55 72 60 77 68 78 C78 80 88 74 88 62 C88 42 60 26 50 6 Z',
-  C: 'M50 8 C38 8 31 17 31 27 C31 33 33 37 36 40 C31 37 27 36 23 37 C13 38 7 46 8 56 C9 66 17 72 26 71 C35 70 41 64 45 57 C45 68 42 80 36 90 L65 90 C59 80 55 68 55 57 C59 64 65 70 74 71 C84 72 92 65 92 55 C92 45 85 37 76 37 C72 37 68 38 64 40 C67 37 69 32 69 27 C69 16 62 8 50 8 Z',
+  C: 'M50 6 C38 6 30 15 30 26 C30 32 32 36 35 40 C31 38 27 37 23 37 C12 37 5 46 5 56 C5 67 13 75 24 75 C33 75 40 70 45 62 C45 72 42 82 34 92 L66 92 C58 82 55 72 55 62 C60 70 67 75 76 75 C87 75 95 67 95 56 C95 46 88 37 77 37 C73 37 69 38 65 40 C68 36 70 32 70 26 C70 15 62 6 50 6 Z',
 };
 
-// ---------- marker drawing ----------
+// ---------- painted marks ----------
 
-/** One marker line: a main pass plus a thinner, slightly offset second pass, so the width varies a little. */
-function markerLine(poly: Poly, width: number, color: string, r: () => number) {
-  const second = wobble(poly, width * 0.08, r, 45);
-  return (
-    `<path d="${toD(poly)}" fill="none" stroke="${color}" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<path d="${toD(second)}" fill="none" stroke="${color}" stroke-width="${(width * (0.78 + r() * 0.12)).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`
-  );
-}
-
-/** A hand-lettered rank. (x, y) is the top-left of the glyph box; `flip` turns it upside down in place. */
-function rankMarks(rank: number, x: number, y: number, scale: number, flip: boolean, color: string, r: () => number) {
-  const g = GLYPHS[rank];
-  const cx = g.w / 2, cy = 23;
-  const angle = (flip ? 180 : 0) + (r() - 0.5) * 9;
-  const sx = scale * (0.95 + r() * 0.1), sy = scale * (0.95 + r() * 0.1);
-  return flatten(g.d)
-    .map((poly) => {
-      let p = wobble(densify(poly, 3), 0.55, r, 45); // wobble in glyph units, before scaling
-      p = place(p, [cx, cy], angle, sx, sy, x + cx * scale - cx + (r() - 0.5) * 2, y + cy * scale - cy + (r() - 0.5) * 2);
-      return markerLine(p, INK_WIDTH * (0.92 + r() * 0.16), color, r);
-    })
-    .join('');
-}
-
-function suitMarks(suit: Suit, color: string, r: () => number) {
-  const size = 1.16 + r() * 0.08;
-  const angle = (r() - 0.5) * 12;
-  const dx = CARD_W / 2 - 50 + (r() - 0.5) * 6, dy = CARD_H / 2 - 50 + (r() - 0.5) * 6;
-  return flatten(SUIT_SHAPES[suit])
-    .map((poly) => {
-      const base = densify(poly, 3);
-      // Two slightly different fills overlap, which leaves the uneven edge of a coloured-in shape.
-      return [[2.0, 90], [1.3, 55]]
-        .map(([amp, wl]) => {
-          const p = place(wobble(base, amp, r, wl), [50, 50], angle, size, size, dx, dy);
-          return `<path d="${toD(p)}" fill="${color}" stroke="${color}" stroke-width="5" stroke-linejoin="round"/>`;
-        })
-        .join('');
-    })
-    .join('');
-}
-
-/** The card outline, drawn like a rounded rectangle traced by hand with a black marker. */
 const seedFor = (card: { rank: number; suit: Suit }) => hashString(`draw-a-lie:${cardCode(card)}`);
 
-/** This card's hand-drawn outline: uneven corner radii and gently bowed sides. */
-function outline(card: { rank: number; suit: Suit }): Poly {
-  const r = rng(seedFor(card) ^ 0x9e3779b9);
-  const radii = [0, 0, 0, 0].map(() => 24 + r() * 14) as [number, number, number, number];
-  return wobble(densify(roundedRect(5, 5, CARD_W - 10, CARD_H - 10, radii), 6), 2.2, r, 260);
+/** A painted rank. (x, y) is the top-left of the glyph box. A touch of wobble keeps it from looking typeset. */
+function rankMarks(rank: number, x: number, y: number, scale: number, color: string, r: () => number) {
+  const g = GLYPHS[rank];
+  const cx = g.w / 2, cy = 23;
+  const angle = (r() - 0.5) * 4;
+  return flatten(g.d)
+    .map((poly) => {
+      let p = wobble(densify(poly, 3), 0.3, r, 60);
+      p = place(p, [cx, cy], angle, scale, scale, x + cx * scale - cx, y + cy * scale - cy);
+      return `<path d="${toD(p)}" fill="none" stroke="${color}" stroke-width="${INK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    })
+    .join('');
 }
 
-/** Everything printed inside the border: paper, ranks and suit. */
+function suitMarks(suit: Suit, color: string, cx: number, cy: number, size: number, r: () => number) {
+  return flatten(SUIT_SHAPES[suit])
+    .map((poly) => {
+      const p = place(wobble(densify(poly, 3), 0.7, r, 120), [50, 50], (r() - 0.5) * 3, size / 100, size / 100, cx - 50, cy - 50);
+      return `<path d="${toD(p)}" fill="${color}" stroke="${color}" stroke-width="3" stroke-linejoin="round"/>`;
+    })
+    .join('');
+}
+
+/** A thin printed frame line, very slightly hand-drawn. */
+function frameLine(x: number, y: number, w: number, h: number, radius: number, width: number, color: string, r: () => number) {
+  const poly = wobble(densify(roundedRect(x, y, w, h, [radius, radius, radius, radius]), 8), 0.5, r, 220);
+  return `<path d="${toD(poly)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linejoin="round"/>`;
+}
+
+/** The card's outer shape (also the clip for paint). */
+const OUTER = { x: 2, y: 2, w: CARD_W - 4, h: CARD_H - 4, r: 12 };
+const outerPath = () => toD(roundedRect(OUTER.x, OUTER.y, OUTER.w, OUTER.h, [OUTER.r, OUTER.r, OUTER.r, OUTER.r]));
+/** The box around the suit. */
+const FRAME = { x: 58, y: 108, w: 134, h: 180 };
+
+/** Everything that can be painted over: paper, the rank, the suit frame and the suit. */
 function cardFace(card: { rank: number; suit: Suit }): string {
   const r = rng(seedFor(card));
   const col = suitColor(card.suit);
-  const top = card.rank === 10 ? 1.1 : 1.25;
-  const g = GLYPHS[card.rank];
-  const bottom = top * 0.8; // the bottom-right rank is a smaller copy
+  const scale = card.rank === 10 ? 1.15 : 1.3;
   return (
-    `<path d="${toD(outline(card))}" fill="#ffffff"/>` +
-    rankMarks(card.rank, 22, 22, top, false, col, r) +
-    rankMarks(card.rank, CARD_W - 24 - g.w * bottom, CARD_H - 24 - 46 * bottom, bottom, true, col, r) +
-    suitMarks(card.suit, col, r)
+    `<path d="${outerPath()}" fill="${PAPER}"/>` +
+    frameLine(FRAME.x, FRAME.y, FRAME.w, FRAME.h, 2, 2.4, LINE, r) +
+    rankMarks(card.rank, 28, 26, scale, col, r) +
+    suitMarks(card.suit, col, FRAME.x + FRAME.w / 2, FRAME.y + FRAME.h / 2, 112, r)
   );
 }
 
-/** The border sits above the paint layer, so the eraser can't rub it off and give a fake away. */
-const borderFor = (card: { rank: number; suit: Suit }) => markerLine(outline(card), 6, BLACK, rng(seedFor(card) ^ 0x51ed27));
+/** The cut edge and the printed double border sit above the paint, so they can't be erased and give a fake away. */
+function borderFor(card: { rank: number; suit: Suit }) {
+  const r = rng(seedFor(card) ^ 0x51ed27);
+  return `<path d="${outerPath()}" fill="none" stroke="${EDGE}" stroke-width="3"/>` + frameLine(12, 12, CARD_W - 24, CARD_H - 24, 5, 2.4, LINE, r);
+}
 
 export const cardSvgBody = (card: { rank: number; suit: Suit }) => cardFace(card) + borderFor(card);
 
@@ -131,8 +122,8 @@ const wrap = (body: string, w = CARD_W, h = CARD_H) =>
 
 /** Clip paint to the card shape so nobody can paint outside the card. */
 /** Clip paint to the card's own outline so nobody can paint outside the card. */
-const clipped = (card: { rank: number; suit: Suit }, body: string) =>
-  `<defs><clipPath id="card"><path d="${toD(outline(card))}"/></clipPath></defs><g clip-path="url(#card)">${body}</g>`;
+const clipped = (_card: { rank: number; suit: Suit }, body: string) =>
+  `<defs><clipPath id="card"><path d="${outerPath()}"/></clipPath></defs><g clip-path="url(#card)">${body}</g>`;
 
 const SCALE = 2; // render at 2× for crisp zoom
 

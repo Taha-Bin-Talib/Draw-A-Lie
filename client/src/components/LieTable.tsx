@@ -163,13 +163,25 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
 function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
   const paint = g.you.paint!;
   const [strokes, setStrokes] = useState<Stroke[]>(paint.strokes);
+  const [undone, setUndone] = useState<Stroke[]>([]);
   const onStroke = (s: Stroke) => {
     setStrokes((x) => [...x, s]);
+    setUndone([]);
     act({ type: 'stroke', stroke: s });
   };
   const onUndo = () => {
+    const last = strokes[strokes.length - 1];
+    if (!last) return;
     setStrokes((x) => x.slice(0, -1));
+    setUndone((u) => [...u, last]);
     act({ type: 'undo' });
+  };
+  const onRedo = () => {
+    const s = undone[undone.length - 1];
+    if (!s) return;
+    setUndone((u) => u.slice(0, -1));
+    setStrokes((x) => [...x, s]);
+    act({ type: 'stroke', stroke: s });
   };
   return (
     <div className="painter">
@@ -187,7 +199,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
             <h2>
               Make this {RANK_LABEL[paint.card.rank]}{SUIT_SYMBOL[paint.card.suit]} look like a <span className="hl">{targetWords}</span>
             </h2>
-            <p className="muted">Rub out the printed rank and suit with the eraser, then paint the new ones in both corners and the middle.</p>
+            <p className="muted">Rub out the printed rank and suit with the eraser, then paint the target's rank in the corner and its suit in the frame.</p>
           </>
         )}
       </div>
@@ -199,6 +211,9 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
         editable
         onStroke={onStroke}
         onUndo={onUndo}
+        onRedo={onRedo}
+        canRedo={undone.length > 0}
+        layout="studio"
         className="big"
         extraTools={
           <>
@@ -234,9 +249,17 @@ function PlayedCards({ g, me, name, targetWords }: { g: LieState; me: string; na
             {name(play.playerId)} says: "{play.count > 1 ? `${play.count} × ` : ''}{targetWords}"
           </h2>
         ) : revealed ? (
-          <h2 className={revealed.painted ? 'bad' : 'good'}>
-            {name(play.call!.by)} called Liar! — {revealed.painted ? `it was a painted ${RANK_LABEL[revealed.card.rank]}${SUIT_SYMBOL[revealed.card.suit]}` : 'it was real'}
-          </h2>
+          <div className={`verdict ${revealed.painted ? 'bluff' : 'truth'}`} role="status">
+            <svg className="verdict-stroke" viewBox="0 0 600 150" preserveAspectRatio="none" aria-hidden>
+              <path d="M18 62 C60 30 140 22 230 26 C330 18 450 20 560 30 C590 34 596 52 580 64 C596 78 590 104 560 112 C470 128 360 130 250 126 C160 132 70 126 30 108 C6 98 4 80 22 74 C6 70 6 66 18 62 Z" />
+            </svg>
+            <strong>{revealed.painted ? 'BLUFF!' : 'HONEST!'}</strong>
+            <span>
+              {revealed.painted
+                ? `${name(play.call!.by)} caught ${name(play.playerId)} painting a ${RANK_LABEL[revealed.card.rank]}${SUIT_SYMBOL[revealed.card.suit]}`
+                : `${name(play.playerId)}'s card was real. ${name(play.call!.by)} takes the pile`}
+            </span>
+          </div>
         ) : null}
         {g.phase === 'inspect' && <p className="muted">{canCall ? 'Click a card to zoom. Spot a fake? Call it.' : play.playerId === me ? 'Hold your nerve…' : ''}</p>}
       </div>
@@ -321,7 +344,7 @@ function Hand({ g, isActive, targetWords }: { g: LieState; isActive: boolean; ta
     return () => ro.disconnect();
   }, []);
   const CARD = 96;
-  const step = hand.length > 1 ? Math.max(16, Math.min(CARD + 6, (width - 20 - CARD) / (hand.length - 1))) : CARD;
+  const step = hand.length > 1 ? Math.max(16, Math.min(CARD + 6, (width - 64 - CARD) / (hand.length - 1))) : CARD;
   return (
     <div className={`hand-tray ${choosing ? 'choosing' : ''}`}>
       <div className="hand-bar">
@@ -343,7 +366,7 @@ function Hand({ g, isActive, targetWords }: { g: LieState; isActive: boolean; ta
           <button
             key={c.id}
             className={`hand-card ${sel.includes(c.id) ? 'sel' : ''} ${choosing && isTarget(c) ? 'match' : ''}`}
-            style={{ marginLeft: i === 0 ? 0 : step - CARD }}
+            style={{ marginLeft: i === 0 ? 0 : step - CARD, ['--fan' as string]: `${fanAngle(i, hand.length)}deg`, ['--lift' as string]: `${fanLift(i, hand.length)}px` }}
             onClick={() => toggle(c.id)}
             disabled={!choosing}
           >
@@ -354,4 +377,16 @@ function Hand({ g, isActive, targetWords }: { g: LieState; isActive: boolean; ta
       </div>
     </div>
   );
+}
+
+/** Cards in the hand are held as a gentle fan: tilted outward, edges a little lower than the middle. */
+function fanAngle(i: number, n: number) {
+  if (n < 2) return 0;
+  const spread = Math.min(18, n * 1.4);
+  return -spread / 2 + (spread * i) / (n - 1);
+}
+function fanLift(i: number, n: number) {
+  if (n < 2) return 0;
+  const t = (i / (n - 1)) * 2 - 1; // -1 … 1
+  return Math.round(t * t * 10);
 }

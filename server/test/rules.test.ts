@@ -27,7 +27,7 @@ function fakeHost() {
   return host;
 }
 
-const stroke = { color: '#111111', width: 8, points: [10, 10, 50, 60] };
+const stroke = { color: '#111111', width: 10, points: [10, 10, 50, 60] };
 const render = (c: Card, s: unknown[]) => `${c.rank}${c.suit}:${s.length}`;
 
 describe('deck', () => {
@@ -69,7 +69,7 @@ describe('Art of Lying', () => {
     expect(g.view('a').phase).toBe('paint');
     expect(g.view('b').you.paint).toBeNull();
     expect(JSON.stringify(g.view('b').play)).not.toContain(`"id":${fake.id}`);
-    g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#000000' } });
+    g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#2b2622' } });
     g.handle('a', { type: 'paintDone' });
     // The minimum pause hides how long the painting took.
     expect(g.view('b').phase).toBe('paint');
@@ -110,7 +110,7 @@ describe('Art of Lying', () => {
     g.handle('a', { type: 'play', cardIds: [ace.id, fake.id] });
     // The real Ace can be painted too, as a decoy.
     expect(g.view('a').you.paint!.isReal).toBe(true);
-    expect(g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#000000' } })).toBeNull();
+    expect(g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#2b2622' } })).toBeNull();
     g.handle('a', { type: 'paintDone' });
     expect(g.view('a').you.paint!.isReal).toBe(false);
     g.handle('a', { type: 'paintDone' });

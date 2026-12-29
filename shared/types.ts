@@ -25,7 +25,7 @@ export interface Card {
 export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.rank]}${c.suit}`;
 
 /** Bump whenever the card artwork changes, so browsers stop showing cached copies of the old design. */
-export const CARD_ART_VERSION = 3;
+export const CARD_ART_VERSION = 4;
 /** Public URL of a card face (or just its border, used by the paint canvas). */
 export const cardImageUrl = (c: { rank: number; suit: Suit } | string, part: 'face' | 'border' = 'face') =>
   `/cards/v${CARD_ART_VERSION}/${typeof c === 'string' ? c : cardCode(c)}${part === 'border' ? '-border' : ''}.png`;
@@ -36,12 +36,14 @@ export const cardImageUrl = (c: { rank: number; suit: Suit } | string, part: 'fa
 export const CARD_W = 250;
 export const CARD_H = 350;
 
-export const LIE_PALETTE = ["#900020", "#000000", "#ffffff"] as const; // card burgundy, card black, paper white (the eraser)
+/** The exact inks printed on the cards. `paper` is what the eraser paints with. */
+export const CARD_COLORS = { red: "#c3202b", ink: "#2b2622", green: "#3fae49", paper: "#ece6d8" } as const;
+export const LIE_PALETTE = [CARD_COLORS.red, CARD_COLORS.ink, CARD_COLORS.green, CARD_COLORS.paper] as const;
 export const IMPOSTOR_PALETTE = [
   '#111111', '#ffffff', '#c8102e', '#f08a24', '#f2c12e', '#2e9e5b', '#2a6fdb', '#7b4bc4', '#8b5a2b',
 ] as const;
-/** Brush widths. 8 matches the ink of the printed corner letters. */
-export const BRUSH_SIZES = [4, 8, 16, 30] as const;
+/** Brush widths. 10 matches the ink of the printed rank. */
+export const BRUSH_SIZES = [4, 10, 18, 30] as const;
 export const MAX_POINTS_PER_STROKE = 600;
 export const MAX_STROKES_PER_CANVAS = 400;
 

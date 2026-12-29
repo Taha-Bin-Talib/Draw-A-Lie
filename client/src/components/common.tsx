@@ -22,7 +22,7 @@ export function Timer({ seconds, total, label }: { seconds: number | null; total
 }
 
 /** Readable text colour for a seat (the clay's darker shade). */
-export const seatColour = (seat: number) => clayColour(seat).dark;
+export const seatColour = (seat: number) => `color-mix(in srgb, ${clayColour(seat).main} 55%, #fff)`;
 
 export function Avatar({ player, size = 40, mood = 'neutral' }: { player: PublicPlayer; size?: number; mood?: Mood }) {
   return (
