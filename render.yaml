@@ -1,0 +1,14 @@
+# One-click deploy on Render: New > Blueprint, then pick this repo.
+services:
+  - type: web
+    name: draw-a-lie
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production

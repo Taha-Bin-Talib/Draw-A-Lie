@@ -1,0 +1,10 @@
+{
+  "buildings": ["lighthouse", "castle", "igloo", "pyramid", "windmill", "skyscraper", "mosque", "barn", "tent", "bridge", "treehouse", "stadium"],
+  "animals": ["giraffe", "octopus", "penguin", "camel", "snail", "elephant", "peacock", "crocodile", "owl", "kangaroo", "bee", "shark"],
+  "food": ["pizza", "banana", "samosa", "ice cream", "burger", "watermelon", "noodles", "cupcake", "egg", "mango", "biryani", "donut"],
+  "vehicles": ["bicycle", "rickshaw", "helicopter", "submarine", "train", "hot air balloon", "tractor", "rocket", "sailboat", "skateboard", "bus", "motorbike"],
+  "household items": ["umbrella", "toothbrush", "kettle", "scissors", "lamp", "clock", "sofa", "ladder", "mirror", "bucket", "key", "fan"],
+  "nature": ["volcano", "rainbow", "cactus", "waterfall", "mushroom", "island", "tornado", "palm tree", "moon", "snowman", "river", "sunflower"],
+  "jobs": ["chef", "pilot", "doctor", "firefighter", "painter", "astronaut", "farmer", "magician", "pirate", "king", "police officer", "clown"],
+  "sports": ["cricket", "football", "boxing", "swimming", "tennis", "archery", "skiing", "surfing", "basketball", "bowling", "golf", "chess"]
+}

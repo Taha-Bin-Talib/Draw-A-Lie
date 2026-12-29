@@ -1,0 +1,204 @@
+// Types and constants shared by the server and the client.
+// The server is authoritative: clients only ever send `Action`s and render `ClientState`.
+
+export type Suit = 'S' | 'H' | 'D' | 'C';
+export const SUITS: Suit[] = ['S', 'H', 'D', 'C'];
+export const SUIT_SYMBOL: Record<Suit, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };
+export const SUIT_NAME: Record<Suit, string> = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
+
+/** 1 = Ace … 11 = Jack, 12 = Queen, 13 = King */
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+export const RANK_LABEL: Record<number, string> = {
+  1: 'A', 2: '2', 3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9', 10: '10', 11: 'J', 12: 'Q', 13: 'K',
+};
+
+export interface Card {
+  /** Unique within a match (two decks give two copies of each face). */
+  id: number;
+  rank: Rank;
+  suit: Suit;
+}
+
+export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.rank]}${c.suit}`;
+
+// ---------- Painting ----------
+
+/** Card canvas is a fixed coordinate space so painted cards match real ones exactly. */
+export const CARD_W = 250;
+export const CARD_H = 350;
+
+export const LIE_PALETTE = ['#c8102e', '#111111', '#ffffff'] as const; // red, black, white
+export const IMPOSTOR_PALETTE = [
+  '#111111', '#ffffff', '#c8102e', '#f08a24', '#f2c12e', '#2e9e5b', '#2a6fdb', '#7b4bc4', '#8b5a2b',
+] as const;
+export const BRUSH_SIZES = [4, 10, 22] as const;
+export const MAX_POINTS_PER_STROKE = 600;
+export const MAX_STROKES_PER_CANVAS = 400;
+
+export interface Stroke {
+  color: string;
+  width: number;
+  /** Flat list [x0, y0, x1, y1, …] in canvas coordinates. */
+  points: number[];
+}
+
+// ---------- Rooms ----------
+
+export type GameMode = 'lying' | 'impostor';
+
+export interface RoomOptions {
+  mode: GameMode;
+  /** Art of Lying house rule: the target suit is fixed too. */
+  hardMode: boolean;
+}
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  seat: number;
+  connected: boolean;
+  isHost: boolean;
+  /** Points earned in this room (both modes). */
+  score: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  playerId: string | null; // null = system
+  name: string;
+  text: string;
+  at: number;
+}
+
+export interface GameEvent {
+  id: number;
+  text: string;
+  tone: 'info' | 'good' | 'bad';
+}
+
+// ---------- Art of Lying ----------
+
+export type LiePhase = 'choose' | 'paint' | 'inspect' | 'reveal' | 'roundEnd' | 'matchEnd';
+
+export interface LiePlayView {
+  playerId: string;
+  count: number;
+  /** Flattened PNGs of every played card, real and painted alike. Sent from the inspect phase on. */
+  images: string[] | null; // PNG data URLs, sent from the inspect phase on
+  call: { by: string; index: number } | null;
+  revealed: { index: number; card: Card; painted: boolean; realImage: string } | null;
+}
+
+export interface LieState {
+  kind: 'lying';
+  phase: LiePhase;
+  round: number;
+  roundWins: Record<string, number>;
+  target: { rank: Rank; suit: Suit | null };
+  activeId: string;
+  handCounts: Record<string, number>;
+  pileCount: number;
+  play: LiePlayView | null;
+  roundWinnerId: string | null;
+  matchWinnerId: string | null;
+  /** Only filled for the viewer. */
+  you: {
+    hand: Card[];
+    /** In the paint phase, for the active player: the card being painted over. */
+    paint: { card: Card; index: number; total: number; strokes: Stroke[] } | null;
+    calledThisTurn: boolean;
+    /** The active player has nothing (left) to paint and is waiting out the pause that hides it. */
+    waiting: boolean;
+  };
+}
+
+// ---------- Who's the Impostor ----------
+
+export type ImpostorPhase = 'roles' | 'draw' | 'discuss' | 'vote' | 'voteResult' | 'guess' | 'end';
+
+export interface ImpostorState {
+  kind: 'impostor';
+  phase: ImpostorPhase;
+  category: string;
+  drawRound: number; // 1..3
+  drawerId: string | null;
+  order: string[];
+  canvases: Record<string, Stroke[]>;
+  voted: string[]; // who has voted (targets stay hidden until the result)
+  out: string[]; // caught impostors
+  lastVote: { targetId: string | null; tally: Record<string, number>; wasImpostor: boolean } | null;
+  guessBy: string | null;
+  lastGuess: { by: string; text: string; correct: boolean } | null;
+  winner: 'innocents' | 'impostors' | null;
+  /** Revealed at the end only. */
+  impostorIds: string[] | null;
+  word: string | null;
+  you: { role: 'innocent' | 'impostor'; word: string | null; votedFor: string | null };
+}
+
+export type GameState = LieState | ImpostorState;
+
+export interface ClientState {
+  code: string;
+  youId: string;
+  players: PublicPlayer[];
+  options: RoomOptions;
+  game: GameState | null;
+  chat: ChatMessage[];
+  /** Phase deadline in server time (ms) and the server clock when this state was sent. */
+  endsAt: number | null;
+  serverNow: number;
+}
+
+// ---------- Actions (client -> server) ----------
+
+export type Action =
+  | { type: 'play'; cardIds: number[] }
+  | { type: 'stroke'; stroke: Stroke }
+  | { type: 'undo' }
+  | { type: 'paintDone' }
+  | { type: 'call'; index: number }
+  | { type: 'drawDone' }
+  | { type: 'vote'; targetId: string }
+  | { type: 'guess'; text: string }
+  | { type: 'report'; targetId: string; reason: string };
+
+export interface Ack<T = unknown> {
+  ok: boolean;
+  error?: string;
+  data?: T;
+}
+
+// ---------- Timing (seconds) ----------
+
+export const TIMES = {
+  choose: 30,
+  paintPerCard: 20,
+  /** Every play pauses at least this long, so an honest play can't be told apart from a quick paint job. */
+  minPaint: 6,
+  inspect: 10,
+  reveal: 4,
+  roundEnd: 6,
+  roles: 6,
+  drawTurn: 15,
+  discuss: 60,
+  rediscuss: 30,
+  vote: 20,
+  voteResult: 5,
+  guess: 25,
+};
+
+export const isValidStroke = (s: unknown, palette: readonly string[]): s is Stroke => {
+  if (!s || typeof s !== 'object') return false;
+  const st = s as Stroke;
+  if (!palette.includes(st.color)) return false;
+  if (!(BRUSH_SIZES as readonly number[]).includes(st.width)) return false;
+  if (!Array.isArray(st.points) || st.points.length < 2 || st.points.length % 2 !== 0) return false;
+  if (st.points.length > MAX_POINTS_PER_STROKE * 2) return false;
+  for (let i = 0; i < st.points.length; i += 2) {
+    const x = st.points[i], y = st.points[i + 1];
+    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (x < -20 || x > CARD_W + 20 || y < -20 || y > CARD_H + 20) return false;
+  }
+  return true;
+};
