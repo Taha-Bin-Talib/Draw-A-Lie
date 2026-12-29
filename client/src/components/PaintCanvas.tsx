@@ -4,6 +4,8 @@ import { BRUSH_SIZES, CARD_H, CARD_W, MAX_POINTS_PER_STROKE, type Stroke } from 
 interface Props {
   /** Image painted over (a card face). Omit for a blank sheet. */
   background?: string;
+  /** Image drawn above the paint (the card's border, which paint can't cover). */
+  overlay?: string;
   strokes: Stroke[];
   /** Strokes being drawn by someone else right now (live preview). */
   liveStroke?: Stroke | null;
@@ -43,7 +45,7 @@ export function drawStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[]) {
 }
 
 export function PaintCanvas({
-  background, strokes, liveStroke, palette, editable, onStroke, onUndo, onLive, className, tools = true, extraTools,
+  background, overlay, strokes, liveStroke, palette, editable, onStroke, onUndo, onLive, className, tools = true, extraTools,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null);
@@ -54,6 +56,7 @@ export function PaintCanvas({
   const inks = (palette ?? ['#111111']).filter((c) => c !== PAPER);
   const [width, setWidth] = useState<number>(BRUSH_SIZES[1]);
   const [bg, setBg] = useState<HTMLImageElement | null>(null);
+  const [over, setOver] = useState<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (palette && !palette.includes(color)) setColor(palette[0]);
@@ -66,6 +69,13 @@ export function PaintCanvas({
     img.src = background;
   }, [background]);
 
+  useEffect(() => {
+    if (!overlay) return setOver(null);
+    const img = new Image();
+    img.onload = () => setOver(img);
+    img.src = overlay;
+  }, [overlay]);
+
   const redraw = () => {
     const c = canvas.current;
     if (!c) return;
@@ -73,8 +83,7 @@ export function PaintCanvas({
     ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
     ctx.clearRect(0, 0, CARD_W, CARD_H);
     ctx.save();
-    // Paint stays inside the printed border, like on the server's final card.
-    if (background) roundRect(ctx, 5.5, 5.5, CARD_W - 11, CARD_H - 11, 27.5);
+    if (background) roundRect(ctx, 3, 3, CARD_W - 6, CARD_H - 6, 30);
     else roundRect(ctx, 0, 0, CARD_W, CARD_H, 16);
     ctx.clip();
     if (bg) ctx.drawImage(bg, 0, 0, CARD_W, CARD_H);
@@ -86,6 +95,7 @@ export function PaintCanvas({
     if (liveStroke) drawStrokes(ctx, [liveStroke]);
     if (current.current) drawStrokes(ctx, [current.current]);
     ctx.restore();
+    if (over) ctx.drawImage(over, 0, 0, CARD_W, CARD_H);
   };
 
   useEffect(redraw);

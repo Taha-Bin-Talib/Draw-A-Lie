@@ -184,7 +184,7 @@ input:focus { border-color: var(--accent); }
 .painter-head { text-align: center; }
 .painter-head h2 { font-size: 1.9rem; margin: 0; }
 .paint { display: flex; flex-direction: column; align-items: center; gap: .6rem; }
-.paint-canvas { width: 100%; aspect-ratio: 250 / 350; border-radius: 12px; touch-action: none; display: block; box-shadow: 0 8px 20px rgba(0,0,0,.35); background: #fff; }
+.paint-canvas { width: 100%; aspect-ratio: 250 / 350; border-radius: 12px; touch-action: none; display: block; filter: drop-shadow(0 8px 14px rgba(0,0,0,.35)); background: transparent; }
 .paint-canvas.editable { cursor: crosshair; }
 .paint-canvas.erasing { cursor: cell; }
 .eraser { display: flex; align-items: center; gap: .35rem; background: rgba(255,255,255,.1); color: #f6efe1; border: 2px solid transparent; border-radius: 999px; padding: .2em .75em .2em .45em; font-weight: 800; font-size: .85rem; }
@@ -207,7 +207,7 @@ input:focus { border-color: var(--accent); }
 .played-card { display: flex; flex-direction: column; align-items: center; gap: .6rem; animation: deal .4s cubic-bezier(.2,.9,.3,1.3) backwards; }
 @keyframes deal { from { transform: translateY(-60px) rotate(-8deg) scale(.7); opacity: 0; } }
 .card-frame { position: relative; width: clamp(120px, 15vw, 180px); aspect-ratio: 250 / 350; cursor: zoom-in; perspective: 800px; }
-.card-frame img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; box-shadow: 0 8px 18px rgba(0,0,0,.4); user-select: none; }
+.card-frame img { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 8px 12px rgba(0,0,0,.4)); user-select: none; }
 .card-frame:hover img:last-of-type { transform: translateY(-4px); }
 .played-card.revealed .card-frame { outline: 4px solid var(--accent); border-radius: 12px; }
 .peel { transform-origin: 0 0; animation: peel 1.3s .5s ease-in forwards; }
@@ -221,7 +221,7 @@ input:focus { border-color: var(--accent); }
 .stamp.truth { color: var(--good); animation-delay: .3s; }
 @keyframes stamp { from { transform: translate(-50%, -50%) rotate(-14deg) scale(3); opacity: 0; } }
 .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.82); z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; cursor: zoom-out; }
-.zoom img { height: min(78vh, 900px); border-radius: 18px; box-shadow: 0 20px 60px rgba(0,0,0,.6); }
+.zoom img { height: min(78vh, 900px); filter: drop-shadow(0 20px 40px rgba(0,0,0,.6)); }
 .zoom-actions { display: flex; gap: 1rem; align-items: center; cursor: default; }
 
 .hand-tray { background: var(--bg-2); border-radius: 18px; padding: .7rem 1rem 1rem; border: 2px solid transparent; }
@@ -230,11 +230,11 @@ input:focus { border-color: var(--accent); }
 .sel-info { flex: 1; text-align: right; font-weight: 700; }
 .hand { display: flex; padding: 1.4rem .5rem .2rem; overflow-x: auto; }
 .hand-card { flex: none; width: 96px; padding: 0; border: none; background: none; transition: transform .15s; position: relative; }
-.hand-card img { width: 100%; display: block; border-radius: 7px; box-shadow: -3px 3px 8px rgba(0,0,0,.35); }
+.hand-card img { width: 100%; display: block; filter: drop-shadow(-3px 3px 4px rgba(0,0,0,.35)); }
 .hand-card:disabled { cursor: default; }
 .hand-card:not(:disabled):hover { transform: translateY(-10px); z-index: 2; }
 .hand-card.sel { transform: translateY(-22px); z-index: 3; }
-.hand-card.sel img { outline: 3px solid var(--accent); }
+.hand-card.sel img { filter: drop-shadow(0 0 0 var(--accent)) drop-shadow(0 0 4px var(--accent)) drop-shadow(0 0 2px var(--accent)); }
 .hand-card.match::after { content: ''; position: absolute; bottom: -8px; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
 .card-back { width: 96px; aspect-ratio: 250/350; border-radius: 8px; background: repeating-linear-gradient(45deg, var(--red), var(--red) 6px, #9d0b22 6px, #9d0b22 12px); border: 4px solid #fff; opacity: .3; }
 

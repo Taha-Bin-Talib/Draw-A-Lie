@@ -3,12 +3,13 @@
 // flattened to a PNG, so clients never receive the hidden card underneath a paint job.
 import { Resvg } from '@resvg/resvg-js';
 import { CARD_H, CARD_W, cardCode, type Card, type Stroke, type Suit } from '../../shared/types.ts';
+import { densify, flatten, hashString, place, rng, roundedRect, toD, wobble, type Poly } from './handdrawn.ts';
 
 // The look of every card is built from the same ingredients a painter has: round brush strokes
 // in the game's red and black on white paper. That keeps a good forgery hard to spot.
-export const RED = '#880016';
-export const BLACK = '#111111';
-/** Stroke width of the corner letters — the same as one of the paint brush sizes. */
+export const RED = '#900020';
+export const BLACK = '#000000';
+/** Stroke width of the rank lettering — the same as one of the paint brush sizes. */
 export const INK_WIDTH = 8;
 const suitColor = (s: Suit) => (s === 'H' || s === 'D' ? RED : BLACK);
 
@@ -37,33 +38,79 @@ const SUIT_SHAPES: Record<Suit, string> = {
   C: 'M50 8 C38 8 31 17 31 27 C31 33 33 37 36 40 C31 37 27 36 23 37 C13 38 7 46 8 56 C9 66 17 72 26 71 C35 70 41 64 45 57 C45 68 42 80 36 90 L65 90 C59 80 55 68 55 57 C59 64 65 70 74 71 C84 72 92 65 92 55 C92 45 85 37 76 37 C72 37 68 38 64 40 C67 37 69 32 69 27 C69 16 62 8 50 8 Z',
 };
 
-function glyph(rank: number, x: number, y: number, scale: number) {
+// ---------- marker drawing ----------
+
+/** One marker line: a main pass plus a thinner, slightly offset second pass, so the width varies a little. */
+function markerLine(poly: Poly, width: number, color: string, r: () => number) {
+  const second = wobble(poly, width * 0.08, r, 45);
+  return (
+    `<path d="${toD(poly)}" fill="none" stroke="${color}" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${toD(second)}" fill="none" stroke="${color}" stroke-width="${(width * (0.78 + r() * 0.12)).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+}
+
+/** A hand-lettered rank. (x, y) is the top-left of the glyph box; `flip` turns it upside down in place. */
+function rankMarks(rank: number, x: number, y: number, scale: number, flip: boolean, color: string, r: () => number) {
   const g = GLYPHS[rank];
-  return `<path transform="translate(${x} ${y}) scale(${scale})" d="${g.d}" fill="none" stroke-width="${INK_WIDTH / scale}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  const cx = g.w / 2, cy = 23;
+  const angle = (flip ? 180 : 0) + (r() - 0.5) * 9;
+  const sx = scale * (0.95 + r() * 0.1), sy = scale * (0.95 + r() * 0.1);
+  return flatten(g.d)
+    .map((poly) => {
+      let p = wobble(densify(poly, 3), 0.55, r, 45); // wobble in glyph units, before scaling
+      p = place(p, [cx, cy], angle, sx, sy, x + cx * scale - cx + (r() - 0.5) * 2, y + cy * scale - cy + (r() - 0.5) * 2);
+      return markerLine(p, INK_WIDTH * (0.92 + r() * 0.16), color, r);
+    })
+    .join('');
 }
 
-function corner(card: { rank: number }) {
-  const scale = card.rank === 10 ? 1.1 : 1.25;
-  return glyph(card.rank, 22, 22, scale);
+function suitMarks(suit: Suit, color: string, r: () => number) {
+  const size = 1.16 + r() * 0.08;
+  const angle = (r() - 0.5) * 12;
+  const dx = CARD_W / 2 - 50 + (r() - 0.5) * 6, dy = CARD_H / 2 - 50 + (r() - 0.5) * 6;
+  return flatten(SUIT_SHAPES[suit])
+    .map((poly) => {
+      const base = densify(poly, 3);
+      // Two slightly different fills overlap, which leaves the uneven edge of a coloured-in shape.
+      return [[2.0, 90], [1.3, 55]]
+        .map(([amp, wl]) => {
+          const p = place(wobble(base, amp, r, wl), [50, 50], angle, size, size, dx, dy);
+          return `<path d="${toD(p)}" fill="${color}" stroke="${color}" stroke-width="5" stroke-linejoin="round"/>`;
+        })
+        .join('');
+    })
+    .join('');
 }
 
-/** The printed border sits above the paint layer, so the eraser can't rub it off and give a fake away. */
-const BORDER = `<rect x="3" y="3" width="${CARD_W - 6}" height="${CARD_H - 6}" rx="30" fill="none" stroke="${BLACK}" stroke-width="5"/>`;
+/** The card outline, drawn like a rounded rectangle traced by hand with a black marker. */
+const seedFor = (card: { rank: number; suit: Suit }) => hashString(`draw-a-lie:${cardCode(card)}`);
 
-/** Everything printed inside the border: paper, corner ranks and the suit. */
+/** This card's hand-drawn outline: uneven corner radii and gently bowed sides. */
+function outline(card: { rank: number; suit: Suit }): Poly {
+  const r = rng(seedFor(card) ^ 0x9e3779b9);
+  const radii = [0, 0, 0, 0].map(() => 24 + r() * 14) as [number, number, number, number];
+  return wobble(densify(roundedRect(5, 5, CARD_W - 10, CARD_H - 10, radii), 6), 2.2, r, 260);
+}
+
+/** Everything printed inside the border: paper, ranks and suit. */
 function cardFace(card: { rank: number; suit: Suit }): string {
+  const r = rng(seedFor(card));
   const col = suitColor(card.suit);
-  const size = 118;
-  return `
-  <rect x="3" y="3" width="${CARD_W - 6}" height="${CARD_H - 6}" rx="30" fill="#ffffff"/>
-  <g stroke="${col}" fill="${col}">
-    ${corner(card)}
-    <g transform="rotate(180 ${CARD_W / 2} ${CARD_H / 2})">${corner(card)}</g>
-    <path transform="translate(${CARD_W / 2 - size / 2} ${CARD_H / 2 - size / 2}) scale(${size / 100})" d="${SUIT_SHAPES[card.suit]}" stroke-width="3" stroke-linejoin="round"/>
-  </g>`;
+  const top = card.rank === 10 ? 1.1 : 1.25;
+  const g = GLYPHS[card.rank];
+  const bottom = top * 0.8; // the bottom-right rank is a smaller copy
+  return (
+    `<path d="${toD(outline(card))}" fill="#ffffff"/>` +
+    rankMarks(card.rank, 22, 22, top, false, col, r) +
+    rankMarks(card.rank, CARD_W - 24 - g.w * bottom, CARD_H - 24 - 46 * bottom, bottom, true, col, r) +
+    suitMarks(card.suit, col, r)
+  );
 }
 
-export const cardSvgBody = (card: { rank: number; suit: Suit }) => cardFace(card) + BORDER;
+/** The border sits above the paint layer, so the eraser can't rub it off and give a fake away. */
+const borderFor = (card: { rank: number; suit: Suit }) => markerLine(outline(card), 6, BLACK, rng(seedFor(card) ^ 0x51ed27));
+
+export const cardSvgBody = (card: { rank: number; suit: Suit }) => cardFace(card) + borderFor(card);
 
 export function strokesSvg(strokes: Stroke[]): string {
   return strokes
@@ -83,8 +130,9 @@ const wrap = (body: string, w = CARD_W, h = CARD_H) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 
 /** Clip paint to the card shape so nobody can paint outside the card. */
-const clipped = (body: string) =>
-  `<defs><clipPath id="card"><rect x="3" y="3" width="${CARD_W - 6}" height="${CARD_H - 6}" rx="30"/></clipPath></defs><g clip-path="url(#card)">${body}</g>`;
+/** Clip paint to the card's own outline so nobody can paint outside the card. */
+const clipped = (card: { rank: number; suit: Suit }, body: string) =>
+  `<defs><clipPath id="card"><path d="${toD(outline(card))}"/></clipPath></defs><g clip-path="url(#card)">${body}</g>`;
 
 const SCALE = 2; // render at 2× for crisp zoom
 
@@ -109,10 +157,24 @@ export function baseCardPng(card: { rank: number; suit: Suit }): Buffer {
   return png;
 }
 
+const borderCache = new Map<string, Buffer>();
+
+/** Just the hand-drawn outline on a transparent sheet. The paint canvas lays it over the strokes,
+ *  so the painter sees exactly what the table will show: paint never covers the border. */
+export function borderPng(card: { rank: number; suit: Suit }): Buffer {
+  const code = cardCode(card);
+  let png = borderCache.get(code);
+  if (!png) {
+    png = toPng(wrap(borderFor(card)), CARD_W * SCALE);
+    borderCache.set(code, png);
+  }
+  return png;
+}
+
 /** PNG of a card as it appears on the table: the real face plus any paint, flattened. */
 export function tableCardPng(card: Card, strokes: Stroke[]): Buffer {
   if (strokes.length === 0) return baseCardPng(card);
-  return toPng(wrap(clipped(cardFace(card) + strokesSvg(strokes)) + BORDER), CARD_W * SCALE);
+  return toPng(wrap(clipped(card, cardFace(card) + strokesSvg(strokes)) + borderFor(card)), CARD_W * SCALE);
 }
 
 /** PNG of a free drawing (Impostor mode end-of-game gallery or moderation). */

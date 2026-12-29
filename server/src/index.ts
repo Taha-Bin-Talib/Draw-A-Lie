@@ -6,7 +6,7 @@ import path from 'node:path';
 import { Server, type Socket } from 'socket.io';
 import { SUITS, type Ack, type Action, type RoomOptions, type Stroke, type Suit } from '../../shared/types.ts';
 import { topThisWeek } from './leaderboard.ts';
-import { baseCardPng } from './render.ts';
+import { baseCardPng, borderPng } from './render.ts';
 import { Room } from './room.ts';
 
 const PORT = Number(process.env.PORT ?? 3001);
@@ -28,10 +28,11 @@ app.get('/api/leaderboard', (_req, res) => res.json(topThisWeek()));
 
 const RANKS: Record<string, number> = { A: 1, J: 11, Q: 12, K: 13 };
 app.get('/cards/:code.png', (req, res) => {
-  const m = /^(A|[2-9]|10|J|Q|K)([SHDC])$/.exec(req.params.code);
+  const m = /^(A|[2-9]|10|J|Q|K)([SHDC])(-border)?$/.exec(req.params.code);
   if (!m) return res.status(404).end();
   const rank = RANKS[m[1]] ?? Number(m[1]);
-  const png = baseCardPng({ rank, suit: m[2] as Suit });
+  const card = { rank, suit: m[2] as Suit };
+  const png = m[3] ? borderPng(card) : baseCardPng(card);
   res.set('Cache-Control', 'public, max-age=86400').type('png').send(png);
 });
 

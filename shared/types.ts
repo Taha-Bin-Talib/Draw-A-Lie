@@ -30,7 +30,7 @@ export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.ran
 export const CARD_W = 250;
 export const CARD_H = 350;
 
-export const LIE_PALETTE = ["#880016", "#111111", "#ffffff"] as const; // card red, card black, paper white (the eraser)
+export const LIE_PALETTE = ["#900020", "#000000", "#ffffff"] as const; // card burgundy, card black, paper white (the eraser)
 export const IMPOSTOR_PALETTE = [
   '#111111', '#ffffff', '#c8102e', '#f08a24', '#f2c12e', '#2e9e5b', '#2a6fdb', '#7b4bc4', '#8b5a2b',
 ] as const;

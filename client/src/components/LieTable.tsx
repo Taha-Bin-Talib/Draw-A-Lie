@@ -169,6 +169,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
       </div>
       <PaintCanvas
         background={cardUrl(paint.card)}
+        overlay={`/cards/${cardCode(paint.card)}-border.png`}
         strokes={strokes}
         palette={LIE_PALETTE}
         editable
