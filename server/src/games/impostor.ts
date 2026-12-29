@@ -1,6 +1,6 @@
 // Rules engine for "Who's the Impostor?".
 import {
-  IMPOSTOR_PALETTE, MAX_STROKES_PER_CANVAS, TIMES, isValidStroke,
+  IMPOSTOR_PALETTE, MAX_PLAYERS, MAX_STROKES_PER_CANVAS, TIMES, isValidStroke,
   type Action, type ImpostorPhase, type ImpostorState, type Stroke,
 } from '../../../shared/types.ts';
 import words from '../words.json' with { type: 'json' };
@@ -10,6 +10,7 @@ export const DRAW_ROUNDS = 3;
 export const POINTS = { votedImpostor: 5, survived: 8, guessed: 4 };
 export const WORDS = words as Record<string, string[]>;
 
+/** 1 impostor for 3–4 players, 2 for 5–8. */
 export const impostorCount = (players: number) => (players >= 5 ? 2 : 1);
 export const normalizeWord = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -36,7 +37,7 @@ export class Impostor implements Game {
   private winner: ImpostorState['winner'] = null;
 
   constructor(private host: GameHost, private players: string[], opts: ImpostorOptions = {}) {
-    if (players.length < 3 || players.length > 6) throw new Error("Who's the Impostor needs 3–6 players");
+    if (players.length < 3 || players.length > MAX_PLAYERS) throw new Error(`Who's the Impostor needs 3–${MAX_PLAYERS} players`);
     const rng = opts.rng ?? Math.random;
     this.impostors = new Set(shuffle(players, rng).slice(0, impostorCount(players.length)));
     if (opts.word) {

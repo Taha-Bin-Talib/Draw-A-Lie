@@ -20,7 +20,7 @@ export function Timer({ seconds, total, label }: { seconds: number | null; total
   );
 }
 
-const AVATAR_COLOURS = ['#e8a13a', '#5fb0a6', '#d96c6c', '#8c7ae6', '#6ab04c', '#e15f99'];
+const AVATAR_COLOURS = ['#e8a13a', '#5fb0a6', '#d96c6c', '#8c7ae6', '#6ab04c', '#e15f99', '#4a90d9', '#b5835a'];
 export const seatColour = (seat: number) => AVATAR_COLOURS[seat % AVATAR_COLOURS.length];
 
 export function Avatar({ player, size = 40 }: { player: PublicPlayer; size?: number }) {

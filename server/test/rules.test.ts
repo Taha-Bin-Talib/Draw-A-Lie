@@ -31,9 +31,10 @@ const stroke = { color: '#c8102e', width: 10, points: [10, 10, 50, 60] };
 const render = (c: Card, s: unknown[]) => `${c.rank}${c.suit}:${s.length}`;
 
 describe('deck', () => {
-  it('uses one deck for 2–4 players and two for 5–6', () => {
+  it('uses one deck for 2–4 players and two for 5–8', () => {
     expect(buildDeck(4)).toHaveLength(52);
     expect(buildDeck(5)).toHaveLength(104);
+    expect(buildDeck(8)).toHaveLength(104);
   });
 });
 
@@ -149,6 +150,17 @@ describe('Art of Lying', () => {
     expect(host.scores.a).toBeGreaterThanOrEqual(2 * LIE_POINTS.roundWin);
   });
 
+  it('supports 8 players: two decks, 13 cards each', () => {
+    const h = fakeHost();
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+    const big = new ArtOfLying(h, ids, { hardMode: false, render });
+    big.start();
+    const v = big.view('p1');
+    expect(Object.values(v.handCounts)).toEqual(Array(8).fill(13));
+    expect(v.pileCount).toBe(0);
+    expect(() => new ArtOfLying(h, [...ids, 'p9'], { hardMode: false, render })).toThrow();
+  });
+
   it('hard mode fixes the suit too', () => {
     const h = fakeHost();
     const hg = new ArtOfLying(h, ['a', 'b'], { hardMode: true, render, rng: mulberry(3) });
@@ -242,6 +254,14 @@ describe("Who's the Impostor", () => {
     expect(g.view('a').lastVote!.targetId).toBeNull();
     host.expire();
     expect(g.view('a').winner).toBe('impostors');
+  });
+
+  it('supports 8 players with 2 impostors', () => {
+    const h = fakeHost();
+    const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
+    const big = new Impostor(h, ids);
+    expect(big._debug().impostors.size).toBe(2);
+    expect(() => new Impostor(h, [...ids, 'p9'])).toThrow();
   });
 
   it('normalizes guesses', () => {

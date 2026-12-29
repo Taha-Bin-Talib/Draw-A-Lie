@@ -1,6 +1,9 @@
 // Types and constants shared by the server and the client.
 // The server is authoritative: clients only ever send `Action`s and render `ClientState`.
 
+/** Seats per room. Art of Lying plays 2–8, Who's the Impostor 3–8. */
+export const MAX_PLAYERS = 8;
+
 export type Suit = 'S' | 'H' | 'D' | 'C';
 export const SUITS: Suit[] = ['S', 'H', 'D', 'C'];
 export const SUIT_SYMBOL: Record<Suit, string> = { S: '♠', H: '♥', D: '♦', C: '♣' };

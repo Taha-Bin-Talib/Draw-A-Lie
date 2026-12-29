@@ -1,7 +1,7 @@
 // Rules engine for "The Art of Lying".
 // Everything secret lives here on the server: hands, the pile, and which played cards are painted fakes.
 import {
-  LIE_PALETTE, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
+  LIE_PALETTE, MAX_PLAYERS, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
   type Action, type Card, type LiePhase, type LieState, type Rank, type Stroke, type Suit,
 } from '../../../shared/types.ts';
 import { baseCardPng, tableCardPng, toDataUrl } from '../render.ts';
@@ -11,7 +11,7 @@ export const ROUNDS_TO_WIN = 2; // best of 3
 export const POINTS = { uncaughtFake: 3, correctCall: 2, wrongCall: -2, roundWin: 10 };
 
 export function buildDeck(players: number): Card[] {
-  const decks = players >= 5 ? 2 : 1;
+  const decks = players >= 5 ? 2 : 1; // 104 cards still deal 13 each to 8 players
   const cards: Card[] = [];
   let id = 0;
   for (let d = 0; d < decks; d++)
@@ -57,7 +57,7 @@ export class ArtOfLying implements Game {
   private render: (card: Card, strokes: Stroke[]) => string;
 
   constructor(private host: GameHost, private players: string[], private opts: LieOptions) {
-    if (players.length < 2 || players.length > 6) throw new Error('Art of Lying needs 2–6 players');
+    if (players.length < 2 || players.length > MAX_PLAYERS) throw new Error(`Art of Lying needs 2–${MAX_PLAYERS} players`);
     this.rng = opts.rng ?? Math.random;
     this.render = opts.render ?? ((c, s) => toDataUrl(tableCardPng(c, s)));
     for (const p of players) this.roundWins[p] = 0;

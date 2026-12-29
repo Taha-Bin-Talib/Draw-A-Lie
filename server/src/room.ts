@@ -1,15 +1,14 @@
 // A room: seats, lobby options, chat, the phase timer, and the running game.
 import { randomUUID } from 'node:crypto';
 import type { Server } from 'socket.io';
-import type {
-  Action, ChatMessage, ClientState, GameEvent, PublicPlayer, RoomOptions, Stroke,
+import {
+  MAX_PLAYERS, type Action, type ChatMessage, type ClientState, type GameEvent, type PublicPlayer, type RoomOptions, type Stroke,
 } from '../../shared/types.ts';
 import { ArtOfLying } from './games/artOfLying.ts';
 import type { Game, GameHost } from './games/host.ts';
 import { Impostor } from './games/impostor.ts';
 import { addPoints, appendReport } from './leaderboard.ts';
 
-export const MAX_PLAYERS = 6;
 const LOBBY_DROP_MS = 30_000;
 /** Speeds up every phase timer, for local testing: TIME_SCALE=0.2 npm run dev */
 const TIME_SCALE = Number(process.env.TIME_SCALE ?? 1) || 1; // a player who leaves the lobby loses their seat after this
@@ -44,7 +43,7 @@ export class Room {
 
   addPlayer(name: string): Player | string {
     if (this.game && !this.gameOver) return 'That game has already started.';
-    if (this.players.length >= MAX_PLAYERS) return 'That room is full (6 players).';
+    if (this.players.length >= MAX_PLAYERS) return `That room is full (${MAX_PLAYERS} players).`;
     const clean = cleanName(name);
     if (!clean) return 'Pick a name first.';
     if (this.players.some((p) => p.name.toLowerCase() === clean.toLowerCase())) return 'Someone in this room already has that name.';

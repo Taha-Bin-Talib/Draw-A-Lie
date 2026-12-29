@@ -1,6 +1,6 @@
 # Draw a Lie
 
-A multiplayer bluffing card game for 2–6 players in the browser. Every card goes down face up, so a lie only works if you **paint** it convincingly.
+A multiplayer bluffing card game for 2–8 players in the browser. Every card goes down face up, so a lie only works if you **paint** it convincingly.
 
 Two modes:
 
@@ -77,10 +77,10 @@ npx tsx server/scripts/smoke.ts  # with the server running: three bots play a tu
 
 ## Rules summary
 
-**The Art of Lying.** One deck for 2–4 players, two for 5–6; cards are dealt evenly and extras start the pile. The target rank goes A, 2 … K, then back to A. Play 1–4 cards and claim they're all the target; paint the fakes. Others may call **Liar!** on one card; only the first call counts. Painted: the liar picks up the pile. Real: the accuser does. Empty your hand without being caught to win the round; best of 3.
+**The Art of Lying.** One deck for 2–4 players, two for 5–8; cards are dealt evenly and extras start the pile. The target rank goes A, 2 … K, then back to A. Play 1–4 cards and claim they're all the target; paint the fakes. Others may call **Liar!** on one card; only the first call counts. Painted: the liar picks up the pile. Real: the accuser does. Empty your hand without being caught to win the round; best of 3.
 Points: +3 per fake never caught, +2 correct call, −2 wrong call, +10 round win. *Hard mode* (lobby option) fixes the target suit too.
 
-**Who's the Impostor?** 1 impostor for 3–4 players, 2 for 5–6. Three drawing rounds of 15 seconds each, 60 seconds of chat, then a vote; ties mean nobody is out. A caught impostor may guess the word to win. With two impostors, catching one leads to another discussion and vote.
+**Who's the Impostor?** 1 impostor for 3–4 players, 2 for 5–8. Three drawing rounds of 15 seconds each, 60 seconds of chat, then a vote; ties mean nobody is out. A caught impostor may guess the word to win. With two impostors, catching one leads to another discussion and vote.
 Points: +5 innocent who voted for an impostor, +8 impostor who survives, +4 correct guess.
 
 ## Roadmap

@@ -115,7 +115,7 @@ export function Rules() {
       <div>
         <h2>Who's the Impostor?</h2>
         <ol>
-          <li>Everyone gets the secret word except the impostors (1 for 3–4 players, 2 for 5–6), who only see the category.</li>
+          <li>Everyone gets the secret word except the impostors (1 for 3–4 players, 2 for 5–8), who only see the category.</li>
           <li>Three rounds: each player adds strokes to their drawing for 15 seconds.</li>
           <li>60 seconds of discussion, then everyone votes. Ties mean nobody is out.</li>
           <li>A caught impostor can still win by guessing the word.</li>
