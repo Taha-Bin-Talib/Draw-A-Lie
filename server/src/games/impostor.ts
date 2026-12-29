@@ -1,6 +1,6 @@
 // Rules engine for "Who's the Impostor?".
 import {
-  IMPOSTOR_PALETTE, MAX_PLAYERS, MAX_STROKES_PER_CANVAS, TIMES, isValidStroke,
+  IMPOSTOR_PALETTE, MAX_PLAYERS, cleanStroke, MAX_STROKES_PER_CANVAS, TIMES, isValidStroke,
   type Action, type ImpostorPhase, type ImpostorState, type Stroke,
 } from '../../../shared/types.ts';
 import words from '../words.json' with { type: 'json' };
@@ -154,8 +154,7 @@ export class Impostor implements Game {
         if (!isValidStroke(action.stroke, IMPOSTOR_PALETTE)) return 'Invalid stroke.';
         const canvas = this.canvases.get(playerId)!;
         if (canvas.length >= MAX_STROKES_PER_CANVAS) return 'Canvas is full.';
-        const { color, width, points } = action.stroke;
-        canvas.push({ color, width, points: points.map((n) => Math.round(n * 10) / 10) });
+        canvas.push(cleanStroke(action.stroke, '#ffffff'));
         this.host.changed();
         return null;
       }

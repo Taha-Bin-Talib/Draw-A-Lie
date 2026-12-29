@@ -38,6 +38,13 @@ app.get(['/cards/:code.png', '/cards/v:version/:code.png'], (req, res) => {
 });
 
 const clientDist = path.join(import.meta.dirname, '..', '..', 'client', 'dist');
+/** The built client's entry file name. A tab still running an older build gets told to reload. */
+let clientBuild: string | null = null;
+try {
+  clientBuild = /assets\/(index-[\w-]+\.js)/.exec(fs.readFileSync(path.join(clientDist, 'index.html'), 'utf8'))?.[1] ?? null;
+} catch {
+  clientBuild = null;
+}
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
   app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
@@ -86,6 +93,7 @@ function leaveCurrent(socket: Socket) {
 }
 
 io.on('connection', (socket) => {
+  if (clientBuild) socket.emit('build', clientBuild);
   socket.on('room:create', (msg: { name: string }, cb) => {
     const ack = safe(cb);
     leaveCurrent(socket);

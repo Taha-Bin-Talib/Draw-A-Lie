@@ -381,6 +381,9 @@ input:focus { border-color: var(--accent); }
 .hand-card.match::after { content: ''; position: absolute; bottom: -8px; left: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); transform: translateX(-50%); }
 .card-back { width: 96px; aspect-ratio: 250/350; border-radius: 10px; border: 3px dashed rgba(255, 255, 255, .2); }
 
+.stale { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; justify-content: center; gap: .8rem; flex-wrap: wrap; padding: .6rem 1rem; background: var(--accent); color: var(--accent-ink); font-weight: 800; text-align: center; }
+.stale .btn { background: var(--accent-ink); color: var(--paper); box-shadow: none; }
+
 /* ---------- the round table ---------- */
 /* sized so the table, the action bar and the hand fit on one screen */
 .table-wrap { position: relative; width: min(100%, 1000px, calc((100dvh - 330px) * 1.6)); min-width: min(100%, 560px); margin: 0 auto; aspect-ratio: 16 / 10; }

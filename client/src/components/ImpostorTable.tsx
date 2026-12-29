@@ -144,9 +144,10 @@ function DrawTile({ id, me, g, live }: { id: string; me: string; g: ImpostorStat
       liveStroke={mine ? null : liveStroke}
       palette={IMPOSTOR_PALETTE}
       editable={mine}
-      onStroke={(s) => {
+      onStroke={async (s) => {
         setLocal((x) => [...x, s]);
-        act({ type: 'stroke', stroke: s });
+        const ack = await act({ type: 'stroke', stroke: s });
+        if (!ack.ok) setLocal((x) => x.filter((t) => t !== s)); // keep your view the same as everyone else's
       }}
       onLive={(s) => socket.emit('live', s)}
       tools={mine}

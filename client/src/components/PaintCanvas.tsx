@@ -124,7 +124,10 @@ export function PaintCanvas({
 
   const toCard = (e: React.PointerEvent) => {
     const r = canvas.current!.getBoundingClientRect();
-    return [((e.clientX - r.left) / r.width) * CARD_W, ((e.clientY - r.top) / r.height) * CARD_H];
+    // Pin to the card: a finger sliding past the edge keeps painting along it.
+    const x = ((e.clientX - r.left) / r.width) * CARD_W;
+    const y = ((e.clientY - r.top) / r.height) * CARD_H;
+    return [Math.min(CARD_W, Math.max(0, x)), Math.min(CARD_H, Math.max(0, y))];
   };
 
   const down = (e: React.PointerEvent) => {
@@ -132,7 +135,7 @@ export function PaintCanvas({
     e.preventDefault();
     (e.target as Element).setPointerCapture(e.pointerId);
     const [x, y] = toCard(e);
-    current.current = { color: erasing ? paper : color, width, points: [x, y] };
+    current.current = erasing ? { color: paper, width, points: [x, y], erase: true } : { color, width, points: [x, y] };
     redraw();
   };
 

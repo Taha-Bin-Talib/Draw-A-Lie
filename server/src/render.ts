@@ -3,7 +3,7 @@
 // flattened to a PNG, so clients never receive the hidden card underneath a paint job.
 import { Resvg } from '@resvg/resvg-js';
 import { CARD_COLORS, CARD_H, CARD_W, cardCode, type Card, type Stroke, type Suit } from '../../shared/types.ts';
-import { densify, flatten, hashString, place, rng, roundedRect, toD, wobble } from './handdrawn.ts';
+import { densify, flatten, hashString, place, rng, roundedRect, toD, wobble, type Poly } from './handdrawn.ts';
 
 // The look of every card is built from the same ingredients a painter has: round brush strokes
 // in the game's red and black on white paper. That keeps a good forgery hard to spot.
@@ -47,25 +47,47 @@ const SUIT_SHAPES: Record<Suit, string> = {
 
 const seedFor = (card: { rank: number; suit: Suit }) => hashString(`draw-a-lie:${cardCode(card)}`);
 
-/** A painted rank. (x, y) is the top-left of the glyph box. A touch of wobble keeps it from looking typeset. */
+/** One shaky marker line: a main pass plus a thinner, slightly offset second pass, so the width wavers. */
+function markerLine(poly: Poly, width: number, color: string, r: () => number) {
+  const second = wobble(poly, width * 0.1, r, 14);
+  return (
+    `<path d="${toD(poly)}" fill="none" stroke="${color}" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<path d="${toD(second)}" fill="none" stroke="${color}" stroke-width="${(width * (0.72 + r() * 0.14)).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+}
+
+/** A hand-written rank: a slow wobble for the uneven letter shape plus a fine tremor, like a marker in an unsteady hand. */
 function rankMarks(rank: number, x: number, y: number, scale: number, color: string, r: () => number) {
   const g = GLYPHS[rank];
   const cx = g.w / 2, cy = 23;
-  const angle = (r() - 0.5) * 4;
+  const angle = (r() - 0.5) * 10;
+  const sx = scale * (0.93 + r() * 0.12), sy = scale * (0.93 + r() * 0.12);
   return flatten(g.d)
     .map((poly) => {
-      let p = wobble(densify(poly, 3), 0.3, r, 60);
-      p = place(p, [cx, cy], angle, scale, scale, x + cx * scale - cx, y + cy * scale - cy);
-      return `<path d="${toD(p)}" fill="none" stroke="${color}" stroke-width="${INK_WIDTH}" stroke-linecap="round" stroke-linejoin="round"/>`;
+      let p = wobble(densify(poly, 1.5), 1.1, r, 30); // uneven shape
+      p = wobble(p, 0.35, r, 5); // tremor
+      p = place(p, [cx, cy], angle, sx, sy, x + cx * scale - cx + (r() - 0.5) * 3, y + cy * scale - cy + (r() - 0.5) * 3);
+      return markerLine(p, INK_WIDTH * (0.9 + r() * 0.2), color, r);
     })
     .join('');
 }
 
+/** A hand-painted suit: lopsided, with a shaky edge where the colouring-in stopped. */
 function suitMarks(suit: Suit, color: string, cx: number, cy: number, size: number, r: () => number) {
+  const angle = (r() - 0.5) * 12;
+  const k = (size / 100) * (0.94 + r() * 0.1);
   return flatten(SUIT_SHAPES[suit])
     .map((poly) => {
-      const p = place(wobble(densify(poly, 3), 0.7, r, 120), [50, 50], (r() - 0.5) * 3, size / 100, size / 100, cx - 50, cy - 50);
-      return `<path d="${toD(p)}" fill="${color}" stroke="${color}" stroke-width="3" stroke-linejoin="round"/>`;
+      const base = wobble(densify(poly, 2), 2.6, r, 55); // lopsided
+      return [
+        [0.9, 16],
+        [0.6, 11],
+      ]
+        .map(([amp, wl]) => {
+          const p = place(wobble(base, amp, r, wl), [50, 50], angle, k, k, cx - 50 + (r() - 0.5) * 5, cy - 50 + (r() - 0.5) * 5);
+          return `<path d="${toD(p)}" fill="${color}" stroke="${color}" stroke-width="3.5" stroke-linejoin="round"/>`;
+        })
+        .join('');
     })
     .join('');
 }

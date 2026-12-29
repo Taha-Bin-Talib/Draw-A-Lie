@@ -98,6 +98,15 @@ describe('Art of Lying (turn by turn)', () => {
     expect(g.handle('c', { type: 'call', index: 0 })).toMatch(/Only the player in turn/);
   });
 
+  it('keeps eraser strokes that slide off the card, in the card paper colour, whatever colour was sent', () => {
+    g.handle('a', { type: 'play', cardIds: [fakeOf('a').id] });
+    const offCard = { color: '#ffffff', width: 30, points: [-60, 40, 30, 40, 80, -15], erase: true };
+    expect(g.handle('a', { type: 'stroke', stroke: offCard })).toBeNull();
+    const saved = g._debug().play!.strokes[0][0];
+    expect(saved).toEqual({ color: '#ece6d8', width: 30, points: [0, 40, 30, 40, 80, 0], erase: true });
+    expect(g.handle('a', { type: 'stroke', stroke: { ...ink, color: '#ff00ff' } })).toMatch(/Invalid/);
+  });
+
   it('a correct call: the liar picks up the pile and the caller leads the next target', () => {
     playNow('a', [fakeOf('a').id]);
     expect(g.handle('b', { type: 'call', index: 0 })).toBeNull();

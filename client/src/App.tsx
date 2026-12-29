@@ -7,10 +7,16 @@ import { Lobby } from './components/Lobby.tsx';
 import { leaveRoom, useCountdown, useGame } from './net.ts';
 
 export function App() {
-  const { state, chat, events, connected, live, endsAt, offset, clear } = useGame();
+  const { state, chat, events, connected, live, endsAt, offset, clear, stale } = useGame();
+  const staleBanner = stale && (
+    <div className="stale" role="alert">
+      A new version of the game is out. Reload to keep playing with everyone.
+      <button className="btn small" onClick={() => location.reload()}>Reload</button>
+    </div>
+  );
   const seconds = useCountdown(endsAt, offset);
 
-  if (!state) return <Home connected={connected} />;
+  if (!state) return (<>{staleBanner}<Home connected={connected} /></>);
 
   const leave = async () => {
     if (state.game && !confirm('Leave this game? Your seat stays until the game ends, but your turns will time out.')) return;
@@ -22,6 +28,7 @@ export function App() {
   const g = state.game;
   return (
     <div className="app">
+      {staleBanner}
       <header className="topbar">
         <span className="logo">
           Draw <span className="lie">a Lie</span>

@@ -352,10 +352,19 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
   const paint = g.you.paint!;
   const [strokes, setStrokes] = useState<Stroke[]>(paint.strokes);
   const [undone, setUndone] = useState<Stroke[]>([]);
+  const [lost, setLost] = useState(false);
+  /** Strokes show straight away; if the server refuses one, it comes off again so you see what others will. */
+  const send = async (s: Stroke) => {
+    const ack = await act({ type: 'stroke', stroke: s });
+    if (!ack.ok) {
+      setStrokes((x) => x.filter((t) => t !== s));
+      setLost(true);
+    }
+  };
   const onStroke = (s: Stroke) => {
     setStrokes((x) => [...x, s]);
     setUndone([]);
-    act({ type: 'stroke', stroke: s });
+    send(s);
   };
   const onUndo = () => {
     const last = strokes[strokes.length - 1];
@@ -369,7 +378,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
     if (!s) return;
     setUndone((u) => u.slice(0, -1));
     setStrokes((x) => [...x, s]);
-    act({ type: 'stroke', stroke: s });
+    send(s);
   };
   const more = paint.index + 1 < paint.total;
   return (
@@ -390,6 +399,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
             ? "Real cards can be painted too, so a brush in your hand doesn't give you away."
             : "Rub out the rank and suit with the eraser, then paint the target's rank in the corner and its suit in the frame."}
         </p>
+        {lost && <p className="error" role="alert">One stroke didn't save and was taken off. Please redo it.</p>}
       </div>
       <PaintCanvas
         background={cardImageUrl(paint.card)}

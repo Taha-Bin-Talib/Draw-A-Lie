@@ -74,6 +74,7 @@ export function useGame() {
   const [live, setLive] = useState<LiveStroke | null>(null);
   const offset = useRef(0); // serverNow - Date.now()
   const [endsAt, setEndsAt] = useState<number | null>(null);
+  const [stale, setStale] = useState(false);
 
   useEffect(() => {
     const rejoin = async () => {
@@ -100,6 +101,11 @@ export function useGame() {
     const onChat = (m: ChatMessage) => setChat((c) => (c.some((x) => x.id === m.id) ? c : [...c.slice(-60), m]));
     const onEvent = (e: GameEvent) => setEvents((ev) => [...ev.slice(-40), e]);
     const onLive = (l: LiveStroke) => setLive(l);
+    // After a deploy, a tab that's still open runs the old code against the new server. Ask it to reload.
+    const onBuild = (build: string) => {
+      if (import.meta.env.PROD && build && !import.meta.url.includes(build)) setStale(true);
+    };
+    socket.on('build', onBuild);
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
     socket.on('state', onState);
@@ -116,6 +122,7 @@ export function useGame() {
       socket.off('chat', onChat);
       socket.off('event', onEvent);
       socket.off('live', onLive);
+      socket.off('build', onBuild);
     };
   }, []);
 
@@ -125,7 +132,7 @@ export function useGame() {
     setEvents([]);
   };
 
-  return { state, chat, events, connected, live, endsAt, offset, clear };
+  return { state, chat, events, connected, live, endsAt, offset, clear, stale };
 }
 
 /** Seconds left on the server's phase timer, re-rendering 4× a second. */

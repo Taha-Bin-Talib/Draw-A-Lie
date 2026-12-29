@@ -25,7 +25,7 @@ export interface Card {
 export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.rank]}${c.suit}`;
 
 /** Bump whenever the card artwork changes, so browsers stop showing cached copies of the old design. */
-export const CARD_ART_VERSION = 4;
+export const CARD_ART_VERSION = 5;
 /** Public URL of a card face (or just its border, used by the paint canvas). */
 export const cardImageUrl = (c: { rank: number; suit: Suit } | string, part: 'face' | 'border' = 'face') =>
   `/cards/v${CARD_ART_VERSION}/${typeof c === 'string' ? c : cardCode(c)}${part === 'border' ? '-border' : ''}.png`;
@@ -52,6 +52,8 @@ export interface Stroke {
   width: number;
   /** Flat list [x0, y0, x1, y1, …] in canvas coordinates. */
   points: number[];
+  /** An eraser stroke: the server paints it in the surface's own paper colour, whatever colour was sent. */
+  erase?: boolean;
 }
 
 // ---------- Rooms ----------
@@ -222,17 +224,29 @@ export const TIMES = {
   guess: 25,
 };
 
+/**
+ * Checks a stroke's shape. A stroke that wanders off the card is fine (a finger easily slides past
+ * the edge while erasing a corner): `cleanStroke` pins those points to the edge instead of throwing
+ * the whole stroke away.
+ */
 export const isValidStroke = (s: unknown, palette: readonly string[]): s is Stroke => {
   if (!s || typeof s !== 'object') return false;
   const st = s as Stroke;
-  if (!palette.includes(st.color)) return false;
+  if (!st.erase && !palette.includes(st.color)) return false;
   if (!(BRUSH_SIZES as readonly number[]).includes(st.width)) return false;
   if (!Array.isArray(st.points) || st.points.length < 2 || st.points.length % 2 !== 0) return false;
   if (st.points.length > MAX_POINTS_PER_STROKE * 2) return false;
-  for (let i = 0; i < st.points.length; i += 2) {
-    const x = st.points[i], y = st.points[i + 1];
-    if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return false;
-    if (x < -20 || x > CARD_W + 20 || y < -20 || y > CARD_H + 20) return false;
+  for (let i = 0; i < st.points.length; i++) {
+    const v = st.points[i];
+    if (typeof v !== 'number' || !Number.isFinite(v) || Math.abs(v) > 5000) return false;
   }
   return true;
 };
+
+/** The stroke as the server stores it: eraser strokes in the given paper colour, points kept on the card. */
+export const cleanStroke = (s: Stroke, paper: string): Stroke => ({
+  color: s.erase ? paper : s.color,
+  width: s.width,
+  points: s.points.map((v, i) => Math.round(Math.min(i % 2 ? CARD_H : CARD_W, Math.max(0, v)) * 10) / 10),
+  ...(s.erase ? { erase: true } : {}),
+});

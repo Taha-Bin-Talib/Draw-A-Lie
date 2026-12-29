@@ -11,7 +11,7 @@
 //
 // Everything secret lives here on the server: hands, the pile, and which played cards are fakes.
 import {
-  LIE_PALETTE, MAX_PLAYERS, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
+  CARD_COLORS, LIE_PALETTE, MAX_PLAYERS, cleanStroke, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
   type Action, type Card, type LiePhase, type LieState, type Rank, type Stroke, type Suit,
 } from '../../../shared/types.ts';
 import { baseCardPng, tableCardPng, toDataUrl } from '../render.ts';
@@ -320,8 +320,7 @@ export class ArtOfLying implements Game {
         if (!isValidStroke(action.stroke, LIE_PALETTE)) return 'Invalid stroke.';
         const strokes = play.strokes[play.paintPos];
         if (strokes.length >= MAX_STROKES_PER_CANVAS) return 'Too many strokes.';
-        const { color, width, points } = action.stroke;
-        strokes.push({ color, width, points: points.map((n) => Math.round(n * 10) / 10) });
+        strokes.push(cleanStroke(action.stroke, CARD_COLORS.paper));
         return null;
       }
       case 'undo': {
