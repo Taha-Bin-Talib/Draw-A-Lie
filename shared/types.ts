@@ -24,6 +24,12 @@ export interface Card {
 
 export const cardCode = (c: { rank: number; suit: Suit }) => `${RANK_LABEL[c.rank]}${c.suit}`;
 
+/** Bump whenever the card artwork changes, so browsers stop showing cached copies of the old design. */
+export const CARD_ART_VERSION = 3;
+/** Public URL of a card face (or just its border, used by the paint canvas). */
+export const cardImageUrl = (c: { rank: number; suit: Suit } | string, part: 'face' | 'border' = 'face') =>
+  `/cards/v${CARD_ART_VERSION}/${typeof c === 'string' ? c : cardCode(c)}${part === 'border' ? '-border' : ''}.png`;
+
 // ---------- Painting ----------
 
 /** Card canvas is a fixed coordinate space so painted cards match real ones exactly. */

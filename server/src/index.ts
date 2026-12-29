@@ -27,13 +27,14 @@ app.get('/healthz', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 app.get('/api/leaderboard', (_req, res) => res.json(topThisWeek()));
 
 const RANKS: Record<string, number> = { A: 1, J: 11, Q: 12, K: 13 };
-app.get('/cards/:code.png', (req, res) => {
+// The version segment only busts browser caches; any version serves the current artwork.
+app.get(['/cards/:code.png', '/cards/v:version/:code.png'], (req, res) => {
   const m = /^(A|[2-9]|10|J|Q|K)([SHDC])(-border)?$/.exec(req.params.code);
   if (!m) return res.status(404).end();
   const rank = RANKS[m[1]] ?? Number(m[1]);
   const card = { rank, suit: m[2] as Suit };
   const png = m[3] ? borderPng(card) : baseCardPng(card);
-  res.set('Cache-Control', 'public, max-age=86400').type('png').send(png);
+  res.set('Cache-Control', 'public, max-age=604800, immutable').type('png').send(png);
 });
 
 const clientDist = path.join(import.meta.dirname, '..', '..', 'client', 'dist');

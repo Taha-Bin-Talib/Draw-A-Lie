@@ -52,7 +52,7 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
         <div className="imp-head">
           <h2>{headline}</h2>
           {g.phase === 'draw' && g.drawerId === me && <p className="muted">30 seconds per turn. Drawings build up over three rounds.</p>}
-          {g.phase === 'discuss' && <p className="muted">Chat on the right. Voting closes when time runs out or everyone has voted.</p>}
+          {g.phase === 'discuss' && <p className="muted">Talk it out in the chat (bottom left). Voting closes when time runs out or everyone has voted.</p>}
           {g.phase === 'roles' && g.you.role === 'impostor' && <p className="muted">You don't know the word, only a hint close to it. Watch what the others draw, blend in, and work it out.</p>}
           {g.phase === 'end' && (
             <p>
@@ -109,7 +109,9 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
                     act({ type: 'report', targetId: id, reason: 'inappropriate drawing' });
                   }}
                 >
-                  ⚑
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M5 21V4M5 4h11l-2 4 2 4H5" />
+                  </svg>
                 </button>
               )}
             </div>

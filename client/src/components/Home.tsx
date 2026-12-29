@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { createRoom, joinRoom, savedName } from '../net.ts';
+import { cardImageUrl } from '../../../shared/types.ts';
 import { ClayPainter } from './clay.tsx';
 import { HowToPlay } from './HowToPlay.tsx';
 
@@ -50,15 +51,11 @@ export function Home({ connected }: { connected: boolean }) {
         <div className="scene-cards">
           <div className="scene-card">
             <span className="scene-tag mint">Real card</span>
-            <img src="/cards/AH.png" alt="" />
+            <img src={cardImageUrl('AH')} alt="" />
           </div>
           <div className="scene-card fake">
             <span className="scene-tag coral">Painted fake?</span>
-            <img src="/cards/AD.png" alt="" />
-            <svg viewBox="0 0 250 350">
-              <path d="M138 252 C130 268 120 276 110 282" stroke="#900020" strokeWidth="8" fill="none" strokeLinecap="round" opacity=".9" />
-              <circle cx="182" cy="96" r="6" fill="#fff" />
-            </svg>
+            <img src={cardImageUrl('AD')} alt="" />
           </div>
         </div>
         <div className="scene-figure">

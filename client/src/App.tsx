@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Chat, Toasts } from './components/common.tsx';
+import { ChatDock } from './components/ChatDock.tsx';
+import { Toasts } from './components/common.tsx';
 import { Home } from './components/Home.tsx';
 import { ImpostorTable } from './components/ImpostorTable.tsx';
 import { LieTable } from './components/LieTable.tsx';
@@ -9,7 +9,6 @@ import { leaveRoom, useCountdown, useGame } from './net.ts';
 export function App() {
   const { state, chat, events, connected, live, endsAt, offset, clear } = useGame();
   const seconds = useCountdown(endsAt, offset);
-  const [log, setLog] = useState(false);
 
   if (!state) return <Home connected={connected} />;
 
@@ -30,7 +29,6 @@ export function App() {
         <span className="room-pill">Room {state.code}</span>
         {!connected && <span className="tag bad">reconnecting…</span>}
         <span className="spacer" />
-        <button className="link" onClick={() => setLog((l) => !l)}>{log ? 'Chat' : 'Game log'}</button>
         <button className="btn ghost small" onClick={leave}>Leave</button>
       </header>
       <main className="main">
@@ -39,18 +37,14 @@ export function App() {
           {g?.kind === 'lying' && <LieTable state={state} seconds={seconds} />}
           {g?.kind === 'impostor' && <ImpostorTable state={state} seconds={seconds} live={live} />}
         </div>
-        <aside className="side">
-          {log ? (
-            <div className="log">
-              {events.slice().reverse().map((e) => (
-                <div key={e.id} className={`log-line ${e.tone}`}>{e.text}</div>
-              ))}
-            </div>
-          ) : (
-            <Chat chat={chat} players={state.players} youId={state.youId} highlight={g?.kind === 'impostor' && g.phase === 'discuss'} />
-          )}
-        </aside>
       </main>
+      <ChatDock
+        chat={chat}
+        events={events}
+        players={state.players}
+        youId={state.youId}
+        discussing={g?.kind === 'impostor' && g.phase === 'discuss'}
+      />
       <Toasts events={events} />
     </div>
   );

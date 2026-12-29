@@ -1,4 +1,5 @@
 // Illustrated how-to-play: the three steps of a lying turn, the Impostor clue sweet spot, and tips.
+import { cardImageUrl } from '../../../shared/types.ts';
 import { ClayAvatar } from './clay.tsx';
 
 function TargetArt() {
@@ -8,8 +9,8 @@ function TargetArt() {
         <span>Target</span>
         <b>A</b>
       </div>
-      <img className="mini-card tilt-l" src="/cards/7C.png" alt="" />
-      <img className="mini-card tilt-r" src="/cards/QH.png" alt="" />
+      <img className="mini-card tilt-l" src={cardImageUrl('7C')} alt="" />
+      <img className="mini-card tilt-r" src={cardImageUrl('QH')} alt="" />
     </div>
   );
 }
@@ -18,7 +19,7 @@ function PaintArt() {
   return (
     <div className="step-art">
       <div className="mini-painted">
-        <img className="mini-card" src="/cards/7H.png" alt="" />
+        <img className="mini-card" src={cardImageUrl('7H')} alt="" />
         <svg viewBox="0 0 250 350" className="mini-paint" aria-hidden>
           <path d="M40 30 L110 30 L110 100 L40 100 Z" fill="#fff" />
           <path d="M140 230 L210 230 L210 320 L140 320 Z" fill="#fff" />
@@ -38,7 +39,7 @@ function PaintArt() {
 function CallArt() {
   return (
     <div className="step-art">
-      <img className="mini-card" src="/cards/AS.png" alt="" />
+      <img className="mini-card" src={cardImageUrl('AS')} alt="" />
       <svg className="mini-glass" viewBox="0 0 90 90" aria-hidden>
         <circle cx="36" cy="36" r="24" fill="#e0f2fe" fillOpacity=".55" stroke="#f59e0b" strokeWidth="6" />
         <line x1="54" y1="54" x2="78" y2="78" stroke="#92400e" strokeWidth="8" strokeLinecap="round" />

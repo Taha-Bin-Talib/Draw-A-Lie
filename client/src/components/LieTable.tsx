@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  LIE_PALETTE, RANK_LABEL, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode,
+  LIE_PALETTE, RANK_LABEL, cardImageUrl, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode,
   type Card, type ClientState, type LieState, type Stroke,
 } from '../../../shared/types.ts';
 import { act, emit } from '../net.ts';
@@ -8,7 +8,7 @@ import { Avatar, CardBack, Timer, sfx } from './common.tsx';
 import type { Mood } from './clay.tsx';
 import { PaintCanvas } from './PaintCanvas.tsx';
 
-const cardUrl = (c: Card) => `/cards/${cardCode(c)}.png`;
+const cardUrl = (c: Card) => cardImageUrl(c);
 
 export function LieTable({ state, seconds }: { state: ClientState; seconds: number | null }) {
   const g = state.game as LieState;
@@ -113,7 +113,10 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
           {g.phase === 'paint' && !isActive && (
             <div className="stage-msg">
               <div className="painting-anim">
-                <span className="brush">🖌️</span>
+                <svg viewBox="0 0 80 80" width="56" height="56" aria-hidden>
+                  <line x1="14" y1="66" x2="54" y2="26" stroke="#c9a27a" strokeWidth="7" strokeLinecap="round" />
+                  <path d="M52 28 C60 12 74 16 64 34 Z" fill="#900020" />
+                </svg>
               </div>
               <h2>{name(g.activeId)} is putting down {g.play?.count} card{g.play && g.play.count > 1 ? 's' : ''}…</h2>
               <p>Get ready to look closely.</p>
@@ -190,7 +193,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
       </div>
       <PaintCanvas
         background={cardUrl(paint.card)}
-        overlay={`/cards/${cardCode(paint.card)}-border.png`}
+        overlay={cardImageUrl(paint.card, 'border')}
         strokes={strokes}
         palette={LIE_PALETTE}
         editable

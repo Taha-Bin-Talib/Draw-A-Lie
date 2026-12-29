@@ -62,7 +62,8 @@ export function ClayAvatar({ seat, size = 40, mood = 'neutral', beret = true }: 
 export function ClayPainter({ seat, variant, size = 160 }: { seat: number; variant: 'forger' | 'detective'; size?: number }) {
   const c = clayColour(seat);
   return (
-    <svg className="clay-painter" width={size} height={size * 1.2} viewBox="-10 0 170 200" aria-hidden>
+    // Both variants share one viewBox centred on the body, so a forger and a detective placed side by side mirror each other.
+    <svg className="clay-painter" width={size} height={size * (200 / 220)} viewBox="-46 0 220 200" aria-hidden>
       <ellipse cx="64" cy="186" rx="54" ry="12" fill="#cbd5e1" opacity=".6" />
       <path d="M22 176 C20 116 34 88 64 88 C94 88 108 116 106 176 Z" fill={c.body} stroke={c.dark} strokeWidth="3" />
       <circle cx="64" cy="58" r="38" fill={c.main} stroke={c.dark} strokeWidth="3" />
@@ -81,9 +82,9 @@ export function ClayPainter({ seat, variant, size = 160 }: { seat: number; varia
       ) : (
         <>
           <Face mood="neutral" cx={64} cy={56} />
-          <line x1="34" y1="104" x2="50" y2="122" stroke="#92400e" strokeWidth="6" strokeLinecap="round" />
-          <circle cx="20" cy="90" r="20" fill="#e0f2fe" fillOpacity=".7" stroke="#f59e0b" strokeWidth="5" />
-          <circle cx="50" cy="122" r="9" fill={c.main} stroke={c.dark} strokeWidth="3" />
+          <line x1="32" y1="130" x2="-8" y2="96" stroke="#92400e" strokeWidth="7" strokeLinecap="round" />
+          <circle cx="-20" cy="86" r="20" fill="#e0f2fe" fillOpacity=".7" stroke="#f59e0b" strokeWidth="5" />
+          <circle cx="30" cy="130" r="9" fill={c.main} stroke={c.dark} strokeWidth="3" />
           <path d="M28 20 C40 4 88 4 100 20 L94 28 L34 28 Z" fill="#78350f" stroke="#451a03" strokeWidth="2.5" />
         </>
       )}
