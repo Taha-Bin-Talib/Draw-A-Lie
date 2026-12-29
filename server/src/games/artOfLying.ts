@@ -1,5 +1,15 @@
-// Rules engine for "The Art of Lying".
-// Everything secret lives here on the server: hands, the pile, and which played cards are painted fakes.
+// Rules engine for "The Art of Lying", played turn by turn like Bluff.
+//
+// A trick starts when the player in turn leads: they put down 1–4 cards and claim they are all the
+// target rank. Then the turn moves to the left, one player at a time. The player in turn may:
+//   - call Bluff on one card of the most recent play,
+//   - pass, or
+//   - add 1–4 cards of their own, claimed as the same target.
+// If everyone passes back to the last player who played, the trick ends: the pile is cleared and
+// that player leads the next trick with the next target. A call ends the trick too: the loser picks
+// up the pile and the winner leads.
+//
+// Everything secret lives here on the server: hands, the pile, and which played cards are fakes.
 import {
   LIE_PALETTE, MAX_PLAYERS, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
   type Action, type Card, type LiePhase, type LieState, type Rank, type Stroke, type Suit,
@@ -32,6 +42,8 @@ interface Play {
   images: string[] | null;
   call: { by: string; index: number } | null;
   revealed: { index: number; card: Card; painted: boolean; realImage: string } | null;
+  /** Fake points are paid once, when the next player lets the play stand. */
+  settled: boolean;
 }
 
 export interface LieOptions {
@@ -44,14 +56,18 @@ export interface LieOptions {
 export class ArtOfLying implements Game {
   private hands = new Map<string, Card[]>();
   private pile: Card[] = [];
-  private phase: LiePhase = 'choose';
+  private discarded = 0;
+  private phase: LiePhase = 'lead';
   private round = 0;
   private roundWins: Record<string, number> = {};
   private targetRank: Rank = 1;
   private targetSuit: Suit | null = null;
   private activeIdx = 0;
+  private leaderIdx = 0;
   private roundStartIdx = -1;
   private play: Play | null = null;
+  private trickPlays = 0;
+  private passes = 0;
   private roundWinnerId: string | null = null;
   private matchWinnerId: string | null = null;
   private rng: Rng;
@@ -70,30 +86,12 @@ export class ArtOfLying implements Game {
 
   // ---------- flow ----------
 
-  private startRound() {
-    this.round++;
-    this.roundWinnerId = null;
-    const deck = shuffle(buildDeck(this.players.length), this.rng);
-    const per = Math.floor(deck.length / this.players.length);
-    this.players.forEach((p, i) => this.hands.set(p, sortHand(deck.slice(i * per, (i + 1) * per))));
-    this.pile = deck.slice(per * this.players.length); // extras start the pile, face up
-    this.targetRank = 1;
-    this.roundStartIdx = (this.roundStartIdx + 1) % this.players.length;
-    this.activeIdx = this.roundStartIdx;
-    this.host.event(`Round ${this.round} — cards dealt${this.pile.length ? `, ${this.pile.length} extra to the pile` : ''}.`);
-    this.startTurn();
-  }
-
-  private startTurn() {
-    this.phase = 'choose';
-    this.play = null;
-    this.targetSuit = this.opts.hardMode ? SUITS[Math.floor(this.rng() * 4)] : null;
-    this.host.setTimer(TIMES.choose, () => this.autoPlay());
-    this.host.changed();
-  }
-
   private get activeId() {
     return this.players[this.activeIdx];
+  }
+
+  private next(idx: number) {
+    return (idx + 1) % this.players.length; // play passes left
   }
 
   private isTarget(c: Card) {
@@ -104,15 +102,45 @@ export class ArtOfLying implements Game {
     return `${RANK_LABEL[this.targetRank]}${this.targetSuit ? SUIT_SYMBOL[this.targetSuit] : ''}`;
   }
 
-  /** The active player ran out of time: play one card for them, a real one if they hold it. */
-  private autoPlay() {
+  private startRound() {
+    this.round++;
+    this.roundWinnerId = null;
+    const deck = shuffle(buildDeck(this.players.length), this.rng);
+    const per = Math.floor(deck.length / this.players.length);
+    this.players.forEach((p, i) => this.hands.set(p, sortHand(deck.slice(i * per, (i + 1) * per))));
+    this.pile = deck.slice(per * this.players.length); // extras start the pile, face up
+    this.discarded = 0;
+    this.targetRank = 13; // advanced to A by the first trick
+    this.roundStartIdx = this.next(this.roundStartIdx);
+    this.host.event(`Round ${this.round} — cards dealt${this.pile.length ? `, ${this.pile.length} extra to the pile` : ''}.`);
+    this.startTrick(this.roundStartIdx);
+  }
+
+  /** A new trick: the next target, led by the given seat. */
+  private startTrick(leaderIdx: number) {
+    this.targetRank = ((this.targetRank % 13) + 1) as Rank;
+    this.targetSuit = this.opts.hardMode ? SUITS[Math.floor(this.rng() * 4)] : null;
+    this.leaderIdx = leaderIdx;
+    this.activeIdx = leaderIdx;
+    this.trickPlays = 0;
+    this.passes = 0;
+    this.play = null;
+    this.phase = 'lead';
+    this.host.setTimer(TIMES.lead, () => this.autoLead());
+    this.host.changed();
+  }
+
+  /** The leader ran out of time: play one card for them, a real one if they hold it. */
+  private autoLead() {
     const hand = this.hands.get(this.activeId)!;
     const card = hand.find((c) => this.isTarget(c)) ?? hand[0];
     this.host.event(`${this.host.nameOf(this.activeId)} ran out of time — one card played for them.`, 'bad');
     this.doPlay(this.activeId, [card.id], true);
   }
 
+  /** Someone puts cards down (leading or adding). */
   private doPlay(playerId: string, cardIds: number[], skipPaint = false) {
+    if (this.play && !this.play.settled) this.settle(this.play); // adding lets the previous play stand
     const hand = this.hands.get(playerId)!;
     const cards = cardIds.map((id) => hand.find((c) => c.id === id)!);
     this.hands.set(playerId, hand.filter((c) => !cardIds.includes(c.id)));
@@ -126,8 +154,11 @@ export class ArtOfLying implements Game {
       images: null,
       call: null,
       revealed: null,
+      settled: false,
     };
-    if (skipPaint || !this.host.isConnected(playerId)) return this.toInspect();
+    this.trickPlays++;
+    this.passes = 0;
+    if (skipPaint || !this.host.isConnected(playerId)) return this.cardsDown();
     // Every play goes through the paint phase, honest ones included, and every card can be painted.
     this.phase = 'paint';
     this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
@@ -144,27 +175,59 @@ export class ArtOfLying implements Game {
     }
     const left = TIMES.minPaint - (Date.now() - play.paintStartedAt) / 1000;
     if (left > 0.25) {
-      this.host.setTimer(left, () => this.toInspect());
+      this.host.setTimer(left, () => this.cardsDown());
       this.host.changed();
-    } else this.toInspect();
+    } else this.cardsDown();
   }
 
-  private toInspect() {
+  /** The play hits the table face up; the next player decides what to do about it. */
+  private cardsDown() {
     const play = this.play!;
     play.images = play.cards.map((c, i) => this.render(c, play.strokes[i]));
     this.pile.push(...play.cards);
-    this.phase = 'inspect';
     const n = play.cards.length;
     this.host.event(`${this.host.nameOf(play.playerId)} plays ${n} card${n > 1 ? 's' : ''}: "${n > 1 ? 'all ' : ''}${this.targetLabel()}".`);
-    this.host.setTimer(TIMES.inspect, () => this.resolveNoCall());
+    this.giveTurn(this.next(this.players.indexOf(play.playerId)));
+  }
+
+  /** Hand the turn to a seat that responds to the most recent play. */
+  private giveTurn(idx: number) {
+    const play = this.play!;
+    if (this.players[idx] === play.playerId) return this.endTrick(); // everyone else passed
+    this.activeIdx = idx;
+    this.phase = 'respond';
+    if (!this.host.isConnected(this.activeId)) {
+      this.host.setTimer(1, () => this.pass(this.activeId, true));
+    } else this.host.setTimer(TIMES.respond, () => this.pass(this.activeId, true));
     this.host.changed();
   }
 
-  private resolveNoCall() {
+  /** The most recent play stands: pay its uncaught fakes. */
+  private settle(play: Play, except = -1) {
+    if (play.settled) return;
+    play.settled = true;
+    const uncaught = play.fakes.filter((i) => i !== except).length;
+    if (uncaught) this.host.award(play.playerId, POINTS.uncaughtFake * uncaught, 'fakes nobody caught');
+  }
+
+  private pass(playerId: string, timedOut = false) {
     const play = this.play!;
-    if (play.fakes.length) this.host.award(play.playerId, POINTS.uncaughtFake * play.fakes.length, 'fakes nobody caught');
-    this.host.event('Nobody called. The cards stay in the pile.');
-    this.afterTurn();
+    this.host.event(`${this.host.nameOf(playerId)} ${timedOut ? 'ran out of time and passed' : 'passes'}.`);
+    this.settle(play);
+    // The last player to play emptied their hand and the play stood: they win the round.
+    if (this.hands.get(play.playerId)!.length === 0) return this.winRound(play.playerId);
+    this.passes++;
+    this.giveTurn(this.next(this.activeIdx));
+  }
+
+  private endTrick() {
+    const last = this.play!.playerId;
+    this.discarded += this.pile.length;
+    this.host.event(`Everyone passed. ${this.pile.length} cards are cleared and ${this.host.nameOf(last)} leads.`);
+    this.pile = [];
+    this.phase = 'trickEnd';
+    this.host.setTimer(TIMES.trickEnd, () => this.startTrick(this.players.indexOf(last)));
+    this.host.changed();
   }
 
   private resolveCall(by: string, index: number) {
@@ -174,30 +237,25 @@ export class ArtOfLying implements Game {
     const painted = !this.isTarget(card);
     play.revealed = { index, card, painted, realImage: toDataUrl(baseCardPng(card)) };
     const liar = play.playerId;
-    const pickedUpBy = painted ? liar : by;
+    const loser = painted ? liar : by;
+    const winner = painted ? by : liar;
     const pileSize = this.pile.length;
-    this.hands.set(pickedUpBy, sortHand([...this.hands.get(pickedUpBy)!, ...this.pile]));
+    this.hands.set(loser, sortHand([...this.hands.get(loser)!, ...this.pile]));
     this.pile = [];
-    const uncaught = play.fakes.filter((i) => i !== index).length;
     if (painted) {
       this.host.award(by, POINTS.correctCall, 'correct call');
-      this.host.event(`"Liar!" — ${this.host.nameOf(by)} was right. ${this.host.nameOf(liar)} picks up ${pileSize} cards.`, 'good');
+      this.host.event(`"Bluff!" — ${this.host.nameOf(by)} was right. ${this.host.nameOf(liar)} picks up ${pileSize} cards.`, 'good');
     } else {
       this.host.award(by, POINTS.wrongCall, 'wrong call');
-      this.host.event(`"Liar!" — but it was real. ${this.host.nameOf(by)} picks up ${pileSize} cards.`, 'bad');
+      this.host.event(`"Bluff!" — but it was real. ${this.host.nameOf(by)} picks up ${pileSize} cards.`, 'bad');
     }
-    if (uncaught) this.host.award(liar, POINTS.uncaughtFake * uncaught, 'fakes nobody caught');
+    this.settle(play, index);
     this.phase = 'reveal';
-    this.host.setTimer(TIMES.reveal, () => this.afterTurn());
+    this.host.setTimer(TIMES.reveal, () => {
+      if (this.hands.get(liar)!.length === 0) return this.winRound(liar); // a true last play wins
+      this.startTrick(this.players.indexOf(winner)); // whoever won the call leads
+    });
     this.host.changed();
-  }
-
-  private afterTurn() {
-    const liar = this.play!.playerId;
-    if (this.hands.get(liar)!.length === 0) return this.winRound(liar);
-    this.targetRank = ((this.targetRank % 13) + 1) as Rank;
-    this.activeIdx = (this.activeIdx + 1) % this.players.length; // play passes left
-    this.startTurn();
   }
 
   private winRound(winner: string) {
@@ -219,20 +277,41 @@ export class ArtOfLying implements Game {
     this.host.changed();
   }
 
-  // ---------- actions ----------
+  // ---------- what the player in turn may do ----------
+
+  private canAdd(playerId: string) {
+    return this.phase === 'respond' && playerId === this.activeId && !!this.play && this.hands.get(this.play.playerId)!.length > 0;
+  }
 
   handle(playerId: string, action: Action): string | null {
     const play = this.play;
     switch (action.type) {
       case 'play': {
-        if (this.phase !== 'choose') return 'Not the time to play cards.';
-        if (playerId !== this.activeId) return "It's not your turn.";
+        const leading = this.phase === 'lead' && playerId === this.activeId;
+        if (!leading && !this.canAdd(playerId)) {
+          if (playerId !== this.activeId) return "It's not your turn.";
+          if (this.phase === 'respond') return 'Their last card is down: call Bluff or pass.';
+          return 'Not the time to play cards.';
+        }
         const ids = action.cardIds;
         if (!Array.isArray(ids) || ids.length < 1 || ids.length > 4) return 'Play 1 to 4 cards.';
         if (new Set(ids).size !== ids.length) return 'Duplicate cards.';
         const hand = this.hands.get(playerId)!;
         if (!ids.every((id) => hand.some((c) => c.id === id))) return "You don't hold those cards.";
         this.doPlay(playerId, ids);
+        return null;
+      }
+      case 'pass': {
+        if (this.phase !== 'respond' || playerId !== this.activeId) return "It's not your turn.";
+        this.pass(playerId);
+        return null;
+      }
+      case 'call': {
+        if (this.phase !== 'respond' || !play) return 'Nothing to call right now.';
+        if (playerId !== this.activeId) return 'Only the player in turn can call Bluff.';
+        if (playerId === play.playerId) return "You can't call your own cards.";
+        if (!Number.isInteger(action.index) || action.index < 0 || action.index >= play.cards.length) return 'No such card.';
+        this.resolveCall(playerId, action.index);
         return null;
       }
       case 'stroke': {
@@ -255,14 +334,6 @@ export class ArtOfLying implements Game {
         if (this.phase !== 'paint' || !play || playerId !== play.playerId) return 'Not painting now.';
         if (play.paintPos >= play.cards.length) return 'Hold on — keep a straight face.';
         this.nextPaint(action.all === true);
-        return null;
-      }
-      case 'call': {
-        if (this.phase !== 'inspect' || !play) return 'Nothing to call right now.';
-        if (playerId === play.playerId) return "You can't call your own cards.";
-        if (play.call) return 'Someone already called.';
-        if (!Number.isInteger(action.index) || action.index < 0 || action.index >= play.cards.length) return 'No such card.';
-        this.resolveCall(playerId, action.index);
         return null;
       }
       default:
@@ -292,6 +363,7 @@ export class ArtOfLying implements Game {
             isReal: this.isTarget(play.cards[play.paintPos]),
           }
         : null;
+    const myTurn = viewerId === this.activeId;
     return {
       kind: 'lying',
       phase: this.phase,
@@ -299,25 +371,34 @@ export class ArtOfLying implements Game {
       roundWins: { ...this.roundWins },
       target: { rank: this.targetRank, suit: this.targetSuit },
       activeId: this.activeId,
+      leaderId: this.players[this.leaderIdx],
       handCounts: Object.fromEntries(this.players.map((p) => [p, this.hands.get(p)?.length ?? 0])),
       pileCount: this.pile.length,
-      play: play
+      discarded: this.discarded,
+      trick: { plays: this.trickPlays, passes: this.passes },
+      // During painting the new play isn't on the table yet: keep showing nothing until it lands.
+      play: play && play.images
         ? { playerId: play.playerId, count: play.cards.length, images: play.images, call: play.call, revealed: play.revealed }
-        : null,
+        : play
+          ? { playerId: play.playerId, count: play.cards.length, images: null, call: null, revealed: null }
+          : null,
       roundWinnerId: this.roundWinnerId,
       matchWinnerId: this.matchWinnerId,
       you: {
         hand: this.hands.get(viewerId) ?? [],
         paint,
-        calledThisTurn: !!play?.call && play.call.by === viewerId,
         waiting: painting && !paint,
+        canLead: this.phase === 'lead' && myTurn,
+        canCall: this.phase === 'respond' && myTurn,
+        canPass: this.phase === 'respond' && myTurn,
+        canAdd: this.canAdd(viewerId),
       },
     };
   }
 
   // test helpers
   _debug() {
-    return { hands: this.hands, pile: this.pile, play: this.play, targetRank: this.targetRank, phase: this.phase };
+    return { hands: this.hands, pile: this.pile, play: this.play, targetRank: this.targetRank, phase: this.phase, activeIdx: this.activeIdx };
   }
 
   dispose() {

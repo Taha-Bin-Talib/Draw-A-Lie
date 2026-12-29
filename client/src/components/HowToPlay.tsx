@@ -55,29 +55,29 @@ export function HowToPlay() {
       <section className="panel howto-section">
         <header className="howto-head">
           <span className="pill coral">The Art of Lying · 2–8 players</span>
-          <h2>A card game where every card is face up</h2>
-          <p className="muted">Like Cheat, except nothing is hidden. If you lie, you have to paint the lie right onto the card.</p>
+          <h2>Bluff, except every card is face up</h2>
+          <p className="muted">Play goes round the table one player at a time. Nothing is hidden: if you lie, you have to paint the lie right onto the card.</p>
         </header>
         <div className="steps">
           <article className="step">
             <span className="step-num">1</span>
-            <h3>The target is set</h3>
+            <h3>Lead the target</h3>
             <TargetArt />
-            <p>Each turn has a target rank: A, then 2, 3 … K and round again. Pick 1–4 cards and claim they're all the target.</p>
+            <p>Each trick has a target rank: A, then 2, 3 … K and round again. The leader puts down 1–4 cards and claims they're all the target.</p>
             <span className="step-foot mint">Match the target</span>
           </article>
           <article className="step">
             <span className="step-num">2</span>
             <h3>Paint, then play face up</h3>
             <PaintArt />
-            <p>Wrong card? Rub out its rank and suit with the eraser and paint the target's in 20 seconds. You may paint real cards too, as decoys.</p>
+            <p>Wrong card? Rub out its rank and suit with the eraser and paint the target's in 20 seconds. You may paint real cards too, as decoys. Then they land flat on the table.</p>
             <span className="step-foot coral">Every card face up</span>
           </article>
           <article className="step">
             <span className="step-num sky">3</span>
-            <h3>Call it or let it go</h3>
+            <h3>Bluff, pass or add</h3>
             <CallArt />
-            <p>Everyone else gets 10 seconds to zoom in. Shout Liar! on a card: if it was painted, the liar takes the pile; if it was real, you do.</p>
+            <p>Next player: zoom in, then call Bluff on a card, pass, or add your own cards. Painted? The liar takes the pile. Real? You do. If everyone passes, the pile is cleared.</p>
             <span className="step-foot sky">Catch lies for points</span>
           </article>
         </div>

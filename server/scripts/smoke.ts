@@ -41,34 +41,37 @@ async function main() {
   await until(() => a.state?.players.length === 3, 'three players');
   console.log('non-host start ->', (await call(b.s, 'room:start')).error);
   console.log('host start ->', (await call(a.s, 'room:start')).ok);
-  await until(() => lie(a)?.phase === 'choose', 'choose phase');
+  await until(() => lie(a)?.phase === 'lead', 'lead phase');
 
   const g = lie(a);
-  const active = [a, b, c].find((x) => x.state!.youId === g.activeId)!;
-  const others = [a, b, c].filter((x) => x !== active);
-  const hand = lie(active).you.hand;
-  const fake = hand.find((card) => card.rank !== g.target.rank)!;
-  console.log(`${active.name} is active, target ${g.target.rank}, faking with ${fake.rank}${fake.suit} (id ${fake.id})`);
-  console.log('play ->', (await call(active.s, 'action', { type: 'play', cardIds: [fake.id] })).ok);
-  await until(() => lie(active).phase === 'paint', 'paint phase');
+  const bots = [a, b, c];
+  const leader = bots.find((x) => x.state!.youId === g.activeId)!;
+  const responder = bots[(bots.indexOf(leader) + 1) % 3];
+  const others = bots.filter((x) => x !== leader);
+  const fake = lie(leader).you.hand.find((card) => card.rank !== g.target.rank)!;
+  console.log(`${leader.name} leads, target ${g.target.rank}, faking with ${fake.rank}${fake.suit} (id ${fake.id})`);
+  console.log('play ->', (await call(leader.s, 'action', { type: 'play', cardIds: [fake.id] })).ok);
+  await until(() => bots.every((x) => lie(x).phase === 'paint'), 'paint phase');
   console.log('others see endsAt hidden during paint:', others.every((o) => o.state!.endsAt === null));
-  console.log('bad stroke ->', (await call(active.s, 'action', { type: 'stroke', stroke: { color: '#00ff00', width: 8, points: [1, 1, 2, 2] } })).error);
+  console.log('bad stroke ->', (await call(leader.s, 'action', { type: 'stroke', stroke: { color: '#00ff00', width: 10, points: [1, 1, 2, 2] } })).error);
   for (let i = 0; i < 5; i++) {
-    await call(active.s, 'action', { type: 'stroke', stroke: { color: '#ffffff', width: 30, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
+    await call(leader.s, 'action', { type: 'stroke', stroke: { color: '#ece6d8', width: 30, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
   }
-  console.log('paintDone ->', (await call(active.s, 'action', { type: 'paintDone' })).ok);
-  await until(() => lie(a).phase === 'inspect', 'inspect phase', 10000);
-  const img = lie(others[0]).play!.images![0];
-  console.log('others got a flattened PNG:', img.startsWith('data:image/png;base64,'), Math.round(img.length / 1024), 'KB');
-  const leaked = others.some((o) => o.raw.some((r) => r.includes(`"id":${fake.id},`) && r.includes('"play"') && JSON.parse(r).game?.play && JSON.stringify(JSON.parse(r).game.play).includes(`"id":${fake.id}`)));
+  console.log('paintDone ->', (await call(leader.s, 'action', { type: 'paintDone', all: true })).ok);
+  await until(() => lie(a).phase === 'respond', 'respond phase', 10000);
+  const img = lie(responder).play!.images![0];
+  console.log('next player is', responder.name, '| got a flattened PNG:', img.startsWith('data:image/png;base64,'), Math.round(img.length / 1024), 'KB');
+  const leaked = others.some((o) => o.raw.some((r) => { const p = JSON.parse(r).game?.play; return p && JSON.stringify(p).includes(`"id":${fake.id}`); }));
   console.log('real identity leaked before the call:', leaked);
-  const before = lie(a).handCounts[active.state!.youId];
-  console.log('call ->', (await call(others[0].s, 'action', { type: 'call', index: 0 })).ok);
+  const third = bots.find((x) => x !== leader && x !== responder)!;
+  console.log('out-of-turn call ->', (await call(third.s, 'action', { type: 'call', index: 0 })).error);
+  const before = lie(a).handCounts[leader.state!.youId];
+  console.log('call ->', (await call(responder.s, 'action', { type: 'call', index: 0 })).ok);
   await until(() => lie(a).phase === 'reveal', 'reveal');
   const rev = lie(a).play!.revealed!;
-  console.log('revealed', rev.card.rank + rev.card.suit, 'painted:', rev.painted, '| liar hand', before, '->', lie(a).handCounts[active.state!.youId]);
-  await until(() => lie(a).phase === 'choose', 'next turn', 8000);
-  console.log('next active', lie(a).activeId !== g.activeId, 'target', lie(a).target.rank);
+  console.log('revealed', rev.card.rank + rev.card.suit, 'painted:', rev.painted, '| liar hand', before, '->', lie(a).handCounts[leader.state!.youId]);
+  await until(() => lie(a).phase === 'lead', 'next trick', 8000);
+  console.log('caller leads next:', lie(a).activeId === responder.state!.youId, 'target', lie(a).target.rank);
   const lb = await (await fetch(`${URL}/api/leaderboard`)).json();
   console.log('leaderboard', JSON.stringify(lb));
 

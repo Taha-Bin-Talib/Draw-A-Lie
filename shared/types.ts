@@ -90,13 +90,19 @@ export interface GameEvent {
 
 // ---------- Art of Lying ----------
 
-export type LiePhase = 'choose' | 'paint' | 'inspect' | 'reveal' | 'roundEnd' | 'matchEnd';
+/**
+ * Turn by turn, like Bluff:
+ * - lead: the player in turn starts a trick by playing 1–4 cards claimed as the target.
+ * - respond: the next player calls Bluff on the last play, passes, or adds their own cards.
+ * - trickEnd: everyone passed; the pile is cleared and the last player to play leads.
+ */
+export type LiePhase = 'lead' | 'respond' | 'paint' | 'reveal' | 'trickEnd' | 'roundEnd' | 'matchEnd';
 
 export interface LiePlayView {
   playerId: string;
   count: number;
-  /** Flattened PNGs of every played card, real and painted alike. Sent from the inspect phase on. */
-  images: string[] | null; // PNG data URLs, sent from the inspect phase on
+  /** Flattened PNGs of every played card, real and painted alike. Sent once painting is done. */
+  images: string[] | null;
   call: { by: string; index: number } | null;
   revealed: { index: number; card: Card; painted: boolean; realImage: string } | null;
 }
@@ -108,20 +114,30 @@ export interface LieState {
   roundWins: Record<string, number>;
   target: { rank: Rank; suit: Suit | null };
   activeId: string;
+  /** Who started the current trick. */
+  leaderId: string;
   handCounts: Record<string, number>;
   pileCount: number;
+  /** Cards cleared from the game when everyone passed. */
+  discarded: number;
+  /** Plays and passes in the current trick. */
+  trick: { plays: number; passes: number };
+  /** The most recent play: the one the player in turn may call. */
   play: LiePlayView | null;
   roundWinnerId: string | null;
   matchWinnerId: string | null;
   /** Only filled for the viewer. */
   you: {
     hand: Card[];
-    /** In the paint phase, for the active player: the card being painted over. */
     /** isReal: this card really is the target, so painting it is optional (a decoy). */
     paint: { card: Card; index: number; total: number; strokes: Stroke[]; isReal: boolean } | null;
-    calledThisTurn: boolean;
     /** The active player has nothing (left) to paint and is waiting out the pause that hides it. */
     waiting: boolean;
+    /** What the viewer may do right now. */
+    canLead: boolean;
+    canCall: boolean;
+    canPass: boolean;
+    canAdd: boolean;
   };
 }
 
@@ -174,6 +190,7 @@ export type Action =
   /** Finish this card; with all: true, put every remaining card down unpainted. */
   | { type: 'paintDone'; all?: boolean }
   | { type: 'call'; index: number }
+  | { type: 'pass' }
   | { type: 'drawDone' }
   | { type: 'vote'; targetId: string }
   | { type: 'guess'; text: string }
@@ -188,11 +205,12 @@ export interface Ack<T = unknown> {
 // ---------- Timing (seconds) ----------
 
 export const TIMES = {
-  choose: 30,
+  lead: 30,
+  respond: 25,
+  trickEnd: 3,
   paintPerCard: 20,
   /** Every play pauses at least this long, so an honest play can't be told apart from a quick paint job. */
   minPaint: 6,
-  inspect: 10,
   reveal: 4,
   roundEnd: 6,
   roles: 6,

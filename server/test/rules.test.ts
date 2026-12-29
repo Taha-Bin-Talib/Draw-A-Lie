@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Card } from '../../shared/types.ts';
-import { ArtOfLying, POINTS as LIE_POINTS, buildDeck } from '../src/games/artOfLying.ts';
+import { ArtOfLying, POINTS, buildDeck } from '../src/games/artOfLying.ts';
 import type { GameHost } from '../src/games/host.ts';
 import { Impostor, POINTS as IMP_POINTS, impostorCount, normalizeWord } from '../src/games/impostor.ts';
 
@@ -38,24 +38,40 @@ describe('deck', () => {
   });
 });
 
-describe('Art of Lying', () => {
+describe('Art of Lying (turn by turn)', () => {
   let host: ReturnType<typeof fakeHost>;
   let g: ArtOfLying;
+  const ink = { ...stroke, color: '#2b2622' };
   beforeEach(() => {
     host = fakeHost();
     g = new ArtOfLying(host, ['a', 'b', 'c'], { hardMode: false, render, rng: mulberry(7) });
     g.start();
   });
+  /** Put cards down and finish painting straight away. */
+  const playNow = (who: string, ids: number[]) => {
+    expect(g.handle(who, { type: 'play', cardIds: ids })).toBeNull();
+    g.handle(who, { type: 'paintDone', all: true });
+    host.expire(); // the minimum pause
+  };
+  const fakeOf = (who: string) => g.view(who).you.hand.find((c) => c.rank !== g._debug().targetRank)!;
+  const realFor = (who: string, id: number) => {
+    const card: Card = { id, rank: g._debug().targetRank, suit: 'H' };
+    g._debug().hands.get(who)!.push(card);
+    return card;
+  };
 
-  it('deals evenly with extras on the pile', () => {
+  it('deals evenly with extras on the pile and starts with a lead on A', () => {
     const v = g.view('a');
     expect(v.handCounts).toEqual({ a: 17, b: 17, c: 17 });
     expect(v.pileCount).toBe(1);
     expect(v.target.rank).toBe(1);
+    expect(v.phase).toBe('lead');
     expect(v.activeId).toBe('a');
+    expect(v.you.canLead).toBe(true);
+    expect(g.view('b').you.canLead).toBe(false);
   });
 
-  it('only the active player can play, 1–4 cards they hold', () => {
+  it('only the leader can play, 1–4 cards they hold', () => {
     const hand = g.view('a').you.hand;
     expect(g.handle('b', { type: 'play', cardIds: [g.view('b').you.hand[0].id] })).toMatch(/turn/);
     expect(g.handle('a', { type: 'play', cardIds: [] })).toMatch(/1 to 4/);
@@ -63,98 +79,94 @@ describe('Art of Lying', () => {
     expect(g.handle('a', { type: 'play', cardIds: [9999] })).toMatch(/hold/);
   });
 
-  it('never leaks the real identity of played cards to other players', () => {
-    const fake = g.view('a').you.hand.find((c) => c.rank !== 1)!;
+  it('after a play only the next player may respond; the cards stay hidden until they land', () => {
+    const fake = fakeOf('a');
     g.handle('a', { type: 'play', cardIds: [fake.id] });
-    expect(g.view('a').phase).toBe('paint');
-    expect(g.view('b').you.paint).toBeNull();
-    expect(JSON.stringify(g.view('b').play)).not.toContain(`"id":${fake.id}`);
-    g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#2b2622' } });
-    g.handle('a', { type: 'paintDone' });
-    // The minimum pause hides how long the painting took.
     expect(g.view('b').phase).toBe('paint');
     expect(g.hidesTimerFrom('b')).toBe(true);
+    expect(JSON.stringify(g.view('b').play)).not.toContain(`"id":${fake.id}`);
+    g.handle('a', { type: 'stroke', stroke: ink });
+    g.handle('a', { type: 'paintDone' });
     expect(g.view('a').you.waiting).toBe(true);
     host.expire();
     const v = g.view('b');
-    expect(v.phase).toBe('inspect');
-    expect(v.play!.images).toHaveLength(1);
-    expect(v.play!.revealed).toBeNull();
+    expect(v.phase).toBe('respond');
+    expect(v.activeId).toBe('b');
+    expect(v.play!.images).toEqual([`${fake.rank}${fake.suit}:1`]);
+    expect(v.you).toMatchObject({ canCall: true, canPass: true, canAdd: true });
+    expect(g.view('c').you.canCall).toBe(false);
+    expect(g.handle('c', { type: 'call', index: 0 })).toMatch(/Only the player in turn/);
   });
 
-  it('a correct call makes the liar pick up the pile', () => {
-    const fake = g.view('a').you.hand.find((c) => c.rank !== 1)!;
-    g.handle('a', { type: 'play', cardIds: [fake.id] });
-    g.handle('a', { type: 'paintDone' });
-    host.expire();
-    expect(g.handle('a', { type: 'call', index: 0 })).toMatch(/own/);
+  it('a correct call: the liar picks up the pile and the caller leads the next target', () => {
+    playNow('a', [fakeOf('a').id]);
     expect(g.handle('b', { type: 'call', index: 0 })).toBeNull();
-    expect(g.handle('c', { type: 'call', index: 0 })).not.toBeNull(); // only the first call counts
     const v = g.view('c');
     expect(v.play!.revealed!.painted).toBe(true);
-    expect(v.handCounts.a).toBe(16 + 2); // pile had 1 extra + the played card
-    expect(v.pileCount).toBe(0);
-    expect(host.scores.b).toBe(LIE_POINTS.correctCall);
-    host.expire(); // reveal done
-    expect(g.view('a').activeId).toBe('b');
+    expect(v.handCounts.a).toBe(16 + 2); // 1 extra + the played card
+    expect(host.scores.b).toBe(POINTS.correctCall);
+    host.expire(); // reveal
+    expect(g.view('a')).toMatchObject({ phase: 'lead', activeId: 'b' });
     expect(g.view('a').target.rank).toBe(2);
   });
 
-  it('a wrong call makes the accuser pick up, and uncaught fakes score', () => {
-    // Give 'a' a real Ace and a fake.
-    const dbg = g._debug();
-    const hand = dbg.hands.get('a')!;
-    const ace: Card = { id: 500, rank: 1, suit: 'S' };
-    hand.push(ace);
-    const fake = hand.find((c) => c.rank !== 1)!;
-    g.handle('a', { type: 'play', cardIds: [ace.id, fake.id] });
-    // The real Ace can be painted too, as a decoy.
-    expect(g.view('a').you.paint!.isReal).toBe(true);
-    expect(g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#2b2622' } })).toBeNull();
-    g.handle('a', { type: 'paintDone' });
-    expect(g.view('a').you.paint!.isReal).toBe(false);
-    g.handle('a', { type: 'paintDone' });
+  it('a wrong call: the accuser picks up and the honest player leads', () => {
+    const ace = realFor('a', 500);
+    playNow('a', [ace.id]);
+    g.handle('b', { type: 'call', index: 0 });
+    expect(g.view('b').play!.revealed!.painted).toBe(false);
+    expect(g.view('b').handCounts.b).toBe(17 + 2);
+    expect(host.scores.b).toBe(POINTS.wrongCall);
     host.expire();
-    expect(g.view('b').play!.images![0]).toBe('1S:1'); // the decoy paint shows on the table
-    expect(g.handle('b', { type: 'call', index: 0 })).toBeNull();
-    const v = g.view('b');
-    expect(v.play!.revealed!.painted).toBe(false);
-    expect(v.handCounts.b).toBe(17 + 3);
-    expect(host.scores.b).toBe(LIE_POINTS.wrongCall);
-    expect(host.scores.a).toBe(LIE_POINTS.uncaughtFake);
+    expect(g.view('a')).toMatchObject({ phase: 'lead', activeId: 'a' });
   });
 
-  it('timers advance the game when nobody acts', () => {
-    host.expire(); // choose timeout → auto-play (skips paint) → inspect
-    expect(g.view('a').phase).toBe('inspect');
-    host.expire(); // nobody calls
-    expect(g.view('a').activeId).toBe('b');
+  it('adding cards lets the previous play stand and keeps the same target', () => {
+    playNow('a', [fakeOf('a').id]);
+    playNow('b', [fakeOf('b').id]);
+    expect(host.scores.a).toBe(POINTS.uncaughtFake);
+    const v = g.view('c');
+    expect(v).toMatchObject({ phase: 'respond', activeId: 'c', trick: { plays: 2, passes: 0 } });
+    expect(v.target.rank).toBe(1);
+    expect(v.play!.playerId).toBe('b');
   });
 
-  it('a player who wins two rounds wins the match', () => {
-    const win = () => {
-      const dbg = g._debug();
-      // make 'a' the active player with one real card
-      while (g.view('a').activeId !== 'a') {
-        host.expire();
-        host.expire();
-      }
-      dbg.hands.set('a', [{ id: 990 + Math.floor(Math.random() * 9), rank: g._debug().targetRank, suit: 'H' }]);
-      g.handle('a', { type: 'play', cardIds: [dbg.hands.get('a')![0].id] });
-      expect(g.view('b').phase).toBe('paint'); // honest plays pause too
-      g.handle('a', { type: 'paintDone', all: true });
-      host.expire(); // minimum pause
-      host.expire(); // nobody calls
+  it('when everyone passes the pile is cleared and the last player leads the next target', () => {
+    playNow('a', [fakeOf('a').id]);
+    expect(g.handle('b', { type: 'pass' })).toBeNull();
+    expect(g.view('c')).toMatchObject({ phase: 'respond', activeId: 'c' });
+    g.handle('c', { type: 'pass' });
+    expect(g.view('a').phase).toBe('trickEnd');
+    expect(g.view('a').pileCount).toBe(0);
+    expect(g.view('a').discarded).toBe(2);
+    host.expire();
+    expect(g.view('a')).toMatchObject({ phase: 'lead', activeId: 'a' });
+    expect(g.view('a').target.rank).toBe(2);
+  });
+
+  it('running out of time while responding counts as a pass', () => {
+    playNow('a', [fakeOf('a').id]);
+    host.expire();
+    expect(g.view('a').activeId).toBe('c');
+  });
+
+  it('emptying your hand wins the round once the next player lets it stand; two rounds win the match', () => {
+    const win = (who: string, nextUp: string) => {
+      while (g.view('a').activeId !== who || g.view('a').phase !== 'lead') host.expire();
+      const card = realFor(who, 900 + g.view('a').round);
+      g._debug().hands.set(who, [card]);
+      playNow(who, [card.id]);
+      expect(g.view('a').activeId).toBe(nextUp);
+      expect(g.view(nextUp).you.canAdd).toBe(false); // their last card is down: call or pass
+      g.handle(nextUp, { type: 'pass' });
     };
-    win();
-    expect(g.view('a').phase).toBe('roundEnd');
+    win('a', 'b');
+    expect(g.view('a')).toMatchObject({ phase: 'roundEnd', roundWinnerId: 'a' });
     host.expire();
-    win();
-    const v = g.view('b');
-    expect(v.phase).toBe('matchEnd');
-    expect(v.matchWinnerId).toBe('a');
+    win('a', 'b');
+    expect(g.view('b')).toMatchObject({ phase: 'matchEnd', matchWinnerId: 'a' });
     expect(host.finishedCalled).toBe(true);
-    expect(host.scores.a).toBeGreaterThanOrEqual(2 * LIE_POINTS.roundWin);
+    expect(host.scores.a).toBeGreaterThanOrEqual(2 * POINTS.roundWin);
   });
 
   it('supports 8 players: two decks, 13 cards each', () => {
@@ -162,9 +174,7 @@ describe('Art of Lying', () => {
     const ids = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'];
     const big = new ArtOfLying(h, ids, { hardMode: false, render });
     big.start();
-    const v = big.view('p1');
-    expect(Object.values(v.handCounts)).toEqual(Array(8).fill(13));
-    expect(v.pileCount).toBe(0);
+    expect(Object.values(big.view('p1').handCounts)).toEqual(Array(8).fill(13));
     expect(() => new ArtOfLying(h, [...ids, 'p9'], { hardMode: false, render })).toThrow();
   });
 
