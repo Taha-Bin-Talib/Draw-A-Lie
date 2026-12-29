@@ -91,7 +91,7 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
               onClick={canVote ? () => act({ type: 'vote', targetId: id }) : undefined}
             >
               <div className="tile-head">
-                <Avatar player={p} size={26} />
+                <Avatar player={p} size={32} mood={isImp ? 'sly' : g.phase === 'voteResult' && g.lastVote?.targetId === id ? 'shock' : g.phase === 'draw' && g.drawerId === id ? 'happy' : 'neutral'} />
                 <b>{p.name}{id === me ? ' (you)' : ''}</b>
                 {g.voted.includes(id) && g.phase === 'discuss' && <span className="tag">voted</span>}
                 {g.out.includes(id) && <span className="tag bad">caught</span>}

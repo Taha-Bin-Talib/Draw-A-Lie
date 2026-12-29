@@ -24,8 +24,9 @@ interface Play {
   playerId: string;
   cards: Card[];
   strokes: Stroke[][];
-  /** Indices of cards that are not the target and must be painted. */
+  /** Indices of cards that are not the target (the lies). */
   fakes: number[];
+  /** Every played card can be painted, real ones too, so picking up the brush doesn't give you away. */
   paintPos: number;
   paintStartedAt: number;
   images: string[] | null;
@@ -127,17 +128,16 @@ export class ArtOfLying implements Game {
       revealed: null,
     };
     if (skipPaint || !this.host.isConnected(playerId)) return this.toInspect();
-    // Every play goes through the paint phase, honest ones included, so others can't tell from the pause.
+    // Every play goes through the paint phase, honest ones included, and every card can be painted.
     this.phase = 'paint';
-    if (this.play.fakes.length === 0) this.host.setTimer(TIMES.minPaint, () => this.toInspect());
-    else this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
+    this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
     this.host.changed();
   }
 
-  private nextPaint() {
+  private nextPaint(all = false) {
     const play = this.play!;
-    play.paintPos++;
-    if (play.paintPos < play.fakes.length) {
+    play.paintPos = all ? play.cards.length : play.paintPos + 1;
+    if (play.paintPos < play.cards.length) {
       this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
       this.host.changed();
       return;
@@ -237,9 +237,9 @@ export class ArtOfLying implements Game {
       }
       case 'stroke': {
         if (this.phase !== 'paint' || !play || playerId !== play.playerId) return 'Not painting now.';
-        if (play.paintPos >= play.fakes.length) return 'Nothing left to paint.';
+        if (play.paintPos >= play.cards.length) return 'Nothing left to paint.';
         if (!isValidStroke(action.stroke, LIE_PALETTE)) return 'Invalid stroke.';
-        const strokes = play.strokes[play.fakes[play.paintPos]];
+        const strokes = play.strokes[play.paintPos];
         if (strokes.length >= MAX_STROKES_PER_CANVAS) return 'Too many strokes.';
         const { color, width, points } = action.stroke;
         strokes.push({ color, width, points: points.map((n) => Math.round(n * 10) / 10) });
@@ -247,14 +247,14 @@ export class ArtOfLying implements Game {
       }
       case 'undo': {
         if (this.phase !== 'paint' || !play || playerId !== play.playerId) return 'Not painting now.';
-        if (play.paintPos >= play.fakes.length) return 'Nothing left to paint.';
-        play.strokes[play.fakes[play.paintPos]].pop();
+        if (play.paintPos >= play.cards.length) return 'Nothing left to paint.';
+        play.strokes[play.paintPos].pop();
         return null;
       }
       case 'paintDone': {
         if (this.phase !== 'paint' || !play || playerId !== play.playerId) return 'Not painting now.';
-        if (play.paintPos >= play.fakes.length) return 'Hold on — keep a straight face.';
-        this.nextPaint();
+        if (play.paintPos >= play.cards.length) return 'Hold on — keep a straight face.';
+        this.nextPaint(action.all === true);
         return null;
       }
       case 'call': {
@@ -270,7 +270,7 @@ export class ArtOfLying implements Game {
     }
   }
 
-  /** Others must not see the per-card paint timer: it would reveal how many cards are fakes. */
+  /** Others must not see the per-card paint timer: how long each card took could give a lie away. */
   hidesTimerFrom(viewerId: string) {
     return this.phase === 'paint' && this.play?.playerId !== viewerId;
   }
@@ -283,12 +283,13 @@ export class ArtOfLying implements Game {
     const play = this.play;
     const painting = this.phase === 'paint' && !!play && play.playerId === viewerId;
     const paint =
-      painting && play && play.paintPos < play.fakes.length
+      painting && play && play.paintPos < play.cards.length
         ? {
-            card: play.cards[play.fakes[play.paintPos]],
+            card: play.cards[play.paintPos],
             index: play.paintPos,
-            total: play.fakes.length,
-            strokes: play.strokes[play.fakes[play.paintPos]],
+            total: play.cards.length,
+            strokes: play.strokes[play.paintPos],
+            isReal: this.isTarget(play.cards[play.paintPos]),
           }
         : null;
     return {

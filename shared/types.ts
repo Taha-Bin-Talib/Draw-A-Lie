@@ -109,7 +109,8 @@ export interface LieState {
   you: {
     hand: Card[];
     /** In the paint phase, for the active player: the card being painted over. */
-    paint: { card: Card; index: number; total: number; strokes: Stroke[] } | null;
+    /** isReal: this card really is the target, so painting it is optional (a decoy). */
+    paint: { card: Card; index: number; total: number; strokes: Stroke[]; isReal: boolean } | null;
     calledThisTurn: boolean;
     /** The active player has nothing (left) to paint and is waiting out the pause that hides it. */
     waiting: boolean;
@@ -162,7 +163,8 @@ export type Action =
   | { type: 'play'; cardIds: number[] }
   | { type: 'stroke'; stroke: Stroke }
   | { type: 'undo' }
-  | { type: 'paintDone' }
+  /** Finish this card; with all: true, put every remaining card down unpainted. */
+  | { type: 'paintDone'; all?: boolean }
   | { type: 'call'; index: number }
   | { type: 'drawDone' }
   | { type: 'vote'; targetId: string }

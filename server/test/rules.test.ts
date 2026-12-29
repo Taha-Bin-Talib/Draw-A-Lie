@@ -69,7 +69,7 @@ describe('Art of Lying', () => {
     expect(g.view('a').phase).toBe('paint');
     expect(g.view('b').you.paint).toBeNull();
     expect(JSON.stringify(g.view('b').play)).not.toContain(`"id":${fake.id}`);
-    g.handle('a', { type: 'stroke', stroke });
+    g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#000000' } });
     g.handle('a', { type: 'paintDone' });
     // The minimum pause hides how long the painting took.
     expect(g.view('b').phase).toBe('paint');
@@ -108,8 +108,14 @@ describe('Art of Lying', () => {
     hand.push(ace);
     const fake = hand.find((c) => c.rank !== 1)!;
     g.handle('a', { type: 'play', cardIds: [ace.id, fake.id] });
+    // The real Ace can be painted too, as a decoy.
+    expect(g.view('a').you.paint!.isReal).toBe(true);
+    expect(g.handle('a', { type: 'stroke', stroke: { ...stroke, color: '#000000' } })).toBeNull();
+    g.handle('a', { type: 'paintDone' });
+    expect(g.view('a').you.paint!.isReal).toBe(false);
     g.handle('a', { type: 'paintDone' });
     host.expire();
+    expect(g.view('b').play!.images![0]).toBe('1S:1'); // the decoy paint shows on the table
     expect(g.handle('b', { type: 'call', index: 0 })).toBeNull();
     const v = g.view('b');
     expect(v.play!.revealed!.painted).toBe(false);
@@ -136,8 +142,9 @@ describe('Art of Lying', () => {
       dbg.hands.set('a', [{ id: 990 + Math.floor(Math.random() * 9), rank: g._debug().targetRank, suit: 'H' }]);
       g.handle('a', { type: 'play', cardIds: [dbg.hands.get('a')![0].id] });
       expect(g.view('b').phase).toBe('paint'); // honest plays pause too
-      host.expire();
-      host.expire();
+      g.handle('a', { type: 'paintDone', all: true });
+      host.expire(); // minimum pause
+      host.expire(); // nobody calls
     };
     win();
     expect(g.view('a').phase).toBe('roundEnd');

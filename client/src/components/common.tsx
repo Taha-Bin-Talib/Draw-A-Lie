@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChatMessage, GameEvent, PublicPlayer } from '../../../shared/types.ts';
 import { emit } from '../net.ts';
+import { ClayAvatar, clayColour, type Mood } from './clay.tsx';
 
 export function Timer({ seconds, total, label }: { seconds: number | null; total: number; label?: string }) {
   if (seconds === null) return null;
@@ -20,13 +21,13 @@ export function Timer({ seconds, total, label }: { seconds: number | null; total
   );
 }
 
-const AVATAR_COLOURS = ['#e8a13a', '#5fb0a6', '#d96c6c', '#8c7ae6', '#6ab04c', '#e15f99', '#4a90d9', '#b5835a'];
-export const seatColour = (seat: number) => AVATAR_COLOURS[seat % AVATAR_COLOURS.length];
+/** Readable text colour for a seat (the clay's darker shade). */
+export const seatColour = (seat: number) => clayColour(seat).dark;
 
-export function Avatar({ player, size = 40 }: { player: PublicPlayer; size?: number }) {
+export function Avatar({ player, size = 40, mood = 'neutral' }: { player: PublicPlayer; size?: number; mood?: Mood }) {
   return (
-    <span className="avatar" style={{ width: size, height: size, background: seatColour(player.seat), fontSize: size * 0.45 }}>
-      {player.name.slice(0, 1).toUpperCase()}
+    <span className="avatar" style={{ width: size, height: size }} title={player.name}>
+      <ClayAvatar seat={player.seat} size={size} mood={mood} />
     </span>
   );
 }

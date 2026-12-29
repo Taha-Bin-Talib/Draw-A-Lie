@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createRoom, joinRoom, savedName } from '../net.ts';
+import { ClayPainter } from './clay.tsx';
+import { HowToPlay } from './HowToPlay.tsx';
 
 interface Board {
   week: string;
@@ -13,7 +15,6 @@ export function Home({ connected }: { connected: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [board, setBoard] = useState<Board | null>(null);
-  const [rules, setRules] = useState(false);
 
   useEffect(() => {
     fetch('/api/leaderboard')
@@ -34,11 +35,37 @@ export function Home({ connected }: { connected: boolean }) {
   return (
     <div className="home">
       <header className="hero">
+        <span className="pill coral">Clay-painter bluffing party game · 2–8 players</span>
         <h1>
-          Draw <span className="lie">a Lie</span>
+          DRAW <span className="lie">A LIE</span>
         </h1>
-        <p>Every card goes down face up. If you want to lie, you'll have to paint it.</p>
+        <p>Face-up card forgeries and secret-word sketching. Paint your lies, spot everyone else's.</p>
       </header>
+
+      <div className="scene" aria-hidden>
+        <div className="scene-figure">
+          <ClayPainter seat={0} variant="forger" size={150} />
+          <span className="scene-label coral">Bluff forger</span>
+        </div>
+        <div className="scene-cards">
+          <div className="scene-card">
+            <span className="scene-tag mint">Real card</span>
+            <img src="/cards/AH.png" alt="" />
+          </div>
+          <div className="scene-card fake">
+            <span className="scene-tag coral">Painted fake?</span>
+            <img src="/cards/AD.png" alt="" />
+            <svg viewBox="0 0 250 350">
+              <path d="M138 252 C130 268 120 276 110 282" stroke="#900020" strokeWidth="8" fill="none" strokeLinecap="round" opacity=".9" />
+              <circle cx="182" cy="96" r="6" fill="#fff" />
+            </svg>
+          </div>
+        </div>
+        <div className="scene-figure">
+          <ClayPainter seat={1} variant="detective" size={150} />
+          <span className="scene-label sky">Lie spotter</span>
+        </div>
+      </div>
 
       <div className="home-grid">
         <section className="panel join">
@@ -69,9 +96,7 @@ export function Home({ connected }: { connected: boolean }) {
           </form>
           {error && <p className="error">{error}</p>}
           {!connected && <p className="muted">Connecting to the game server…</p>}
-          <button className="link" onClick={() => setRules((r) => !r)}>
-            {rules ? 'Hide the rules' : 'How to play'}
-          </button>
+          <a className="link" href="#how-to-play">How to play ↓</a>
         </section>
 
         <section className="panel board">
@@ -92,36 +117,9 @@ export function Home({ connected }: { connected: boolean }) {
         </section>
       </div>
 
-      {rules && <Rules />}
+      <div id="how-to-play">
+        <HowToPlay />
+      </div>
     </div>
-  );
-}
-
-export function Rules() {
-  return (
-    <section className="panel rules">
-      <div>
-        <h2>The Art of Lying</h2>
-        <ol>
-          <li>Each turn the game sets a target rank: A, 2, 3 … K, then back to A.</li>
-          <li>On your turn, put down 1–4 cards and claim they are all the target.</li>
-          <li>Every card that isn't really the target must be painted over in 20 seconds to look like one. Real ones need no paint.</li>
-          <li>Everyone else gets 10 seconds to zoom in and shout <b>Liar!</b> on one card. Only the first call counts.</li>
-          <li>Painted? The liar picks up the whole pile. Real? The accuser does.</li>
-          <li>Empty your hand without being caught to win the round. Best of 3.</li>
-        </ol>
-        <p className="muted">+3 per fake never caught · +2 correct call · −2 wrong call · +10 round win</p>
-      </div>
-      <div>
-        <h2>Who's the Impostor?</h2>
-        <ol>
-          <li>Everyone gets the secret word except the impostors (1 for 3–4 players, 2 for 5–8), who only get the category and a hint close to the word.</li>
-          <li>Three rounds: each player adds strokes to their drawing for 30 seconds.</li>
-          <li>90 seconds to discuss and vote at the same time. You can change your vote until time runs out. Ties mean nobody is out.</li>
-          <li>A caught impostor can still win by guessing the word.</li>
-        </ol>
-        <p className="muted">+5 innocent who votes for an impostor · +8 impostor who survives · +4 correct guess</p>
-      </div>
-    </section>
   );
 }

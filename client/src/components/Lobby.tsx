@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MAX_PLAYERS, type ClientState } from '../../../shared/types.ts';
 import { emit, setOptions } from '../net.ts';
 import { Avatar } from './common.tsx';
-import { Rules } from './Home.tsx';
+import { HowToPlay } from './HowToPlay.tsx';
 
 export function Lobby({ state }: { state: ClientState }) {
   const me = state.players.find((p) => p.id === state.youId)!;
@@ -88,7 +88,9 @@ export function Lobby({ state }: { state: ClientState }) {
         )}
         {error && <p className="error">{error}</p>}
       </section>
-      <Rules />
+      <div className="lobby-howto">
+        <HowToPlay />
+      </div>
     </div>
   );
 }

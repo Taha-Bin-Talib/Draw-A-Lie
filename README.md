@@ -47,7 +47,8 @@ The server is authoritative. Clients only send actions (`play`, `stroke`, `call`
 
 - **Hidden truth:** the server alone knows hands and which played cards are fakes. When cards hit the table, the server flattens every card (real or painted) through the same SVG → PNG renderer (`server/src/render.ts`) and sends only the pictures. The card under the paint never reaches other players until a call reveals it.
 - **Fair painting:** every card is drawn like a deck made by hand with thick markers: a wobbly rounded outline, hand-lettered ranks (a smaller upside-down copy bottom-right) and one big, uneven suit, in burgundy `#900020` or black. All of it is generated as SVG paths in `server/src/render.ts` and `server/src/handdrawn.ts`, no fonts or card libraries, with seeded imperfections so each card differs slightly. The lettering uses the same 8px round brush and colours a painter gets. The eraser rubs the printed ink back to white so you can paint a new rank and suit. Fixed 250×350 card canvas and four brush sizes. Strokes are vectors (`{color, width, points}`), validated on the server.
-- **No timing tells:** every play passes through the paint phase, honest ones included (minimum 6 seconds), and other players never see the per-card paint timer, so the pause doesn't reveal how many cards are fakes.
+- **No timing tells:** every played card gets a paint turn, real ones included, so honest players can add decoy strokes and picking up the brush doesn't mean lying. Every play also lasts at least 6 seconds, and other players never see the per-card paint timer.
+- **Look:** a bright clay-workshop theme (cream and sky backdrop, wooden studio table, clay painter avatars whose faces react to calls), with an illustrated how-to-play on the home page and in the lobby.
 - **Sync timers:** every timer runs on the server and is broadcast as ticks, so lag can't buy extra time.
 - **Moderation:** a report button on drawings appends the report plus the player's strokes to `server/data/reports.jsonl`.
 
@@ -77,7 +78,7 @@ npx tsx server/scripts/smoke.ts  # with the server running: three bots play a tu
 
 ## Rules summary
 
-**The Art of Lying.** One deck for 2–4 players, two for 5–8; cards are dealt evenly and extras start the pile. The target rank goes A, 2 … K, then back to A. Play 1–4 cards and claim they're all the target; paint the fakes. Others may call **Liar!** on one card; only the first call counts. Painted: the liar picks up the pile. Real: the accuser does. Empty your hand without being caught to win the round; best of 3.
+**The Art of Lying.** One deck for 2–4 players, two for 5–8; cards are dealt evenly and extras start the pile. The target rank goes A, 2 … K, then back to A. Play 1–4 cards and claim they're all the target; paint the fakes (you may paint real cards too, as decoys). Others may call **Liar!** on one card; only the first call counts. Painted: the liar picks up the pile. Real: the accuser does. Empty your hand without being caught to win the round; best of 3.
 Points: +3 per fake never caught, +2 correct call, −2 wrong call, +10 round win. *Hard mode* (lobby option) fixes the target suit too.
 
 **Who's the Impostor?** 1 impostor for 3–4 players, 2 for 5–8. Impostors see the category and a hint close to the word (`server/src/words.json` holds a hint for every word). Three drawing rounds of 30 seconds each, then 90 seconds to discuss and vote at the same time (votes can change until time runs out); ties mean nobody is out. A caught impostor may guess the word to win. With two impostors, catching one leads to another discussion and vote.

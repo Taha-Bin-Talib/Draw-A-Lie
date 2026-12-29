@@ -5,6 +5,7 @@ import {
 } from '../../../shared/types.ts';
 import { act, emit } from '../net.ts';
 import { Avatar, CardBack, Timer, sfx } from './common.tsx';
+import type { Mood } from './clay.tsx';
 import { PaintCanvas } from './PaintCanvas.tsx';
 
 const cardUrl = (c: Card) => `/cards/${cardCode(c)}.png`;
@@ -17,6 +18,16 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
   const targetWords = `${RANK_LABEL[g.target.rank]}${g.target.suit ? ` of ${SUIT_NAME[g.target.suit]}` : ''}`;
   const isHost = state.players.find((p) => p.id === me)?.isHost;
+  const moodOf = (id: string): Mood => {
+    const rev = g.play?.revealed;
+    if (g.phase === 'reveal' && rev && g.play) {
+      if (id === g.play.playerId) return rev.painted ? 'shock' : 'happy';
+      if (id === g.play.call?.by) return rev.painted ? 'happy' : 'shock';
+    }
+    if ((g.phase === 'roundEnd' && id === g.roundWinnerId) || (g.phase === 'matchEnd' && id === g.matchWinnerId)) return 'happy';
+    if ((g.phase === 'paint' || g.phase === 'inspect') && id === g.activeId) return 'sly';
+    return 'neutral';
+  };
 
   // sounds
   const lastPhase = useRef(g.phase);
@@ -44,7 +55,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
       <div className="opponents">
         {state.players.map((p) => (
           <div key={p.id} className={`opp ${p.id === g.activeId ? 'active' : ''} ${p.connected ? '' : 'away'} ${p.id === me ? 'me' : ''}`}>
-            <Avatar player={p} size={36} />
+            <Avatar player={p} size={44} mood={moodOf(p.id)} />
             <div className="opp-info">
               <b>{p.name}{p.id === me ? ' (you)' : ''}</b>
               <span className="opp-meta">
@@ -81,7 +92,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
               {isActive ? (
                 <>
                   <h2>Your turn</h2>
-                  <p>Pick 1–4 cards from your hand and claim they are all <b>{targetWords}s</b>. Anything else you'll have to paint.</p>
+                  <p>Pick 1–4 cards from your hand and claim they are all <b>{targetWords}s</b>. Fakes need a disguise; you can paint the real ones too.</p>
                 </>
               ) : (
                 <>
@@ -160,12 +171,22 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
   return (
     <div className="painter">
       <div className="painter-head">
-        <h2>
-          Make this {RANK_LABEL[paint.card.rank]}{SUIT_SYMBOL[paint.card.suit]} look like a <span className="hl">{targetWords}</span>
-        </h2>
-        <p className="muted">
-          Fake {paint.index + 1} of {paint.total}. Rub out the printed rank and suit with the eraser, then paint the new ones in both corners and the middle.
-        </p>
+        <span className={`paint-tag ${paint.isReal ? 'real' : 'fake'}`}>
+          Card {paint.index + 1} of {paint.total} · {paint.isReal ? 'really a ' + targetWords : 'needs a disguise'}
+        </span>
+        {paint.isReal ? (
+          <>
+            <h2>This one is honest — add a decoy stroke or two?</h2>
+            <p className="muted">Real cards can be painted too, so a brush in your hand doesn't give you away. Skip it if you like.</p>
+          </>
+        ) : (
+          <>
+            <h2>
+              Make this {RANK_LABEL[paint.card.rank]}{SUIT_SYMBOL[paint.card.suit]} look like a <span className="hl">{targetWords}</span>
+            </h2>
+            <p className="muted">Rub out the printed rank and suit with the eraser, then paint the new ones in both corners and the middle.</p>
+          </>
+        )}
       </div>
       <PaintCanvas
         background={cardUrl(paint.card)}
@@ -177,9 +198,16 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
         onUndo={onUndo}
         className="big"
         extraTools={
-          <button className="btn small" onClick={() => act({ type: 'paintDone' })}>
-            Done ✓
-          </button>
+          <>
+            {paint.index + 1 < paint.total && (
+              <button className="btn small" onClick={() => act({ type: 'paintDone' })}>
+                Next card →
+              </button>
+            )}
+            <button className={`btn small ${paint.index + 1 < paint.total ? 'ghost' : ''}`} onClick={() => act({ type: 'paintDone', all: true })}>
+              {paint.index + 1 < paint.total ? 'Put them all down' : 'Put it down ✓'}
+            </button>
+          </>
         }
       />
     </div>
@@ -298,7 +326,7 @@ function Hand({ g, isActive, targetWords }: { g: LieState; isActive: boolean; ta
         {choosing && (
           <>
             <span className="sel-info">
-              {sel.length ? `${sel.length} selected${fakes ? ` · ${fakes} to paint` : ' · all real'}` : 'Select up to 4 cards'}
+              {sel.length ? `${sel.length} selected${fakes ? ` · ${fakes} to disguise` : ' · all real'}` : 'Select up to 4 cards'}
             </span>
             <button className="btn" disabled={!sel.length} onClick={play}>
               Claim {sel.length || ''} × {targetWords}
