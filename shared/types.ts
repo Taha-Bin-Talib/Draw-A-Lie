@@ -38,12 +38,17 @@ export const CARD_H = 350;
 
 /** The exact inks printed on the cards. `paper` is what the eraser paints with. */
 export const CARD_COLORS = { red: "#c3202b", ink: "#2b2622", green: "#3fae49", paper: "#ece6d8" } as const;
-export const LIE_PALETTE = [CARD_COLORS.red, CARD_COLORS.ink, CARD_COLORS.green, CARD_COLORS.paper] as const;
+/** The paper colour is not a paint: covering ink takes the eraser, which has to be earned. */
+export const LIE_PALETTE = [CARD_COLORS.red, CARD_COLORS.ink, CARD_COLORS.green] as const;
 export const IMPOSTOR_PALETTE = [
   '#111111', '#ffffff', '#c8102e', '#f08a24', '#f2c12e', '#2e9e5b', '#2a6fdb', '#7b4bc4', '#8b5a2b',
 ] as const;
-/** Brush widths. 10 matches the ink of the printed rank. */
-export const BRUSH_SIZES = [4, 10, 18, 30] as const;
+/** Brush and eraser widths can be anything in this range. 10 matches the ink of the printed rank. */
+export const BRUSH_MIN = 2;
+export const BRUSH_MAX = 40;
+export const BRUSH_DEFAULT = 10;
+/** Tricks you must win to earn one use of the eraser in The Art of Lying. */
+export const ERASER_TRICKS = 3;
 export const MAX_POINTS_PER_STROKE = 600;
 export const MAX_STROKES_PER_CANVAS = 400;
 
@@ -94,7 +99,7 @@ export interface GameEvent {
 
 /**
  * Turn by turn, like Bluff:
- * - lead: the player in turn starts a trick by playing 1–4 cards claimed as the target.
+ * - lead: the player in turn starts a trick: they call a target rank and play 1–4 cards claimed as it.
  * - respond: the next player calls Bluff on the last play, passes, or adds their own cards.
  * - trickEnd: everyone passed; the pile is cleared and the last player to play leads.
  */
@@ -115,6 +120,8 @@ export interface LieState {
   round: number;
   roundWins: Record<string, number>;
   target: { rank: Rank; suit: Suit | null };
+  /** False while the leader is still choosing which rank to call for this trick. */
+  targetCalled: boolean;
   activeId: string;
   /** Who started the current trick. */
   leaderId: string;
@@ -140,6 +147,8 @@ export interface LieState {
     canCall: boolean;
     canPass: boolean;
     canAdd: boolean;
+    /** The eraser is earned: win ERASER_TRICKS tricks for one use (one painting turn). */
+    eraser: { ready: boolean; inUse: boolean; progress: number };
   };
 }
 
@@ -186,7 +195,8 @@ export interface ClientState {
 // ---------- Actions (client -> server) ----------
 
 export type Action =
-  | { type: 'play'; cardIds: number[] }
+  /** When leading, rank is the target you call for the trick. */
+  | { type: 'play'; cardIds: number[]; rank?: Rank }
   | { type: 'stroke'; stroke: Stroke }
   | { type: 'undo' }
   /** Finish this card; with all: true, put every remaining card down unpainted. */
@@ -210,13 +220,14 @@ export const TIMES = {
   lead: 30,
   respond: 25,
   trickEnd: 3,
-  paintPerCard: 20,
+  /** One minute to paint the whole play, however many cards. */
+  paint: 60,
   /** Every play pauses at least this long, so an honest play can't be told apart from a quick paint job. */
   minPaint: 6,
   reveal: 4,
   roundEnd: 6,
   roles: 6,
-  drawTurn: 30,
+  drawTurn: 60,
   /** Discussion and voting share one window. */
   discuss: 90,
   rediscuss: 45,
@@ -233,7 +244,7 @@ export const isValidStroke = (s: unknown, palette: readonly string[]): s is Stro
   if (!s || typeof s !== 'object') return false;
   const st = s as Stroke;
   if (!st.erase && !palette.includes(st.color)) return false;
-  if (!(BRUSH_SIZES as readonly number[]).includes(st.width)) return false;
+  if (typeof st.width !== 'number' || !Number.isFinite(st.width) || st.width < BRUSH_MIN || st.width > BRUSH_MAX) return false;
   if (!Array.isArray(st.points) || st.points.length < 2 || st.points.length % 2 !== 0) return false;
   if (st.points.length > MAX_POINTS_PER_STROKE * 2) return false;
   for (let i = 0; i < st.points.length; i++) {
@@ -246,7 +257,7 @@ export const isValidStroke = (s: unknown, palette: readonly string[]): s is Stro
 /** The stroke as the server stores it: eraser strokes in the given paper colour, points kept on the card. */
 export const cleanStroke = (s: Stroke, paper: string): Stroke => ({
   color: s.erase ? paper : s.color,
-  width: s.width,
+  width: Math.round(s.width * 10) / 10,
   points: s.points.map((v, i) => Math.round(Math.min(i % 2 ? CARD_H : CARD_W, Math.max(0, v)) * 10) / 10),
   ...(s.erase ? { erase: true } : {}),
 });

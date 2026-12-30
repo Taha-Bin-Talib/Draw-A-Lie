@@ -23,6 +23,9 @@ export interface Table3DProps {
   selectable: boolean;
   selected: number[];
   onToggle: (id: number) => void;
+  /** What's on the target card lying on the table, e.g. '7' or '7♥'; null shows a '?'. */
+  targetText: string | null;
+  targetRed: boolean;
 }
 
 export default function Table3D(props: Table3DProps) {
@@ -33,7 +36,7 @@ export default function Table3D(props: Table3DProps) {
   );
 }
 
-function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable, selected, onToggle }: Table3DProps) {
+function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable, selected, onToggle, targetText, targetRed }: Table3DProps) {
   const n = players.length;
   const myIdx = Math.max(0, players.findIndex((p) => p.id === me));
   const seatOf = (id: string) => seatPos((players.findIndex((p) => p.id === id) - myIdx + n) % n, n);
@@ -44,6 +47,7 @@ function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable,
   return (
     <>
       <Pile count={g.pileCount} />
+      <TargetCard text={targetText} red={targetRed} />
       <PlayedCards g={g} from={g.play ? (g.play.playerId === me ? new THREE.Vector3(0, 1.4, 4.2) : new THREE.Vector3(...seatOf(g.play.playerId)).setY(1)) : center} picking={picking} onCard={onCard} />
       {players.map((p) =>
         p.id === me ? null : (
@@ -63,7 +67,7 @@ function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable,
         ),
       )}
       <InHands>
-        <HandFan cards={g.you.hand} seat={mySeat} selectable={selectable} selected={selected} onToggle={onToggle} target={g.target} />
+        <HandFan cards={g.you.hand} seat={mySeat} selectable={selectable} selected={selected} onToggle={onToggle} target={g.targetCalled ? g.target : null} />
       </InHands>
     </>
   );
@@ -71,6 +75,62 @@ function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable,
 
 const creamMat = new THREE.MeshStandardMaterial({ color: CARD_CREAM, roughness: 0.75 });
 const edgeMat = new THREE.MeshBasicMaterial({ color: '#8e8574' });
+
+/** The trick's target, written on a card lying on the felt to the left of the pile. */
+function TargetCard({ text, red }: { text: string | null; red: boolean }) {
+  const tex = useMemo(() => {
+    const W = 256, H = 356;
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const x = c.getContext('2d')!;
+    x.fillStyle = '#ece6d8';
+    x.beginPath();
+    x.roundRect(4, 4, W - 8, H - 8, 22);
+    x.fill();
+    x.strokeStyle = '#b5ab98';
+    x.lineWidth = 6;
+    x.stroke();
+    x.strokeStyle = '#900020';
+    x.lineWidth = 4;
+    x.beginPath();
+    x.roundRect(22, 22, W - 44, H - 44, 14);
+    x.stroke();
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.fillStyle = '#900020';
+    x.font = '700 34px "Lilita One", system-ui, sans-serif';
+    x.fillText('TARGET', W / 2, 64);
+    x.fillStyle = text ? (red ? '#c3202b' : '#2b2622') : '#8e8574';
+    const big = text ?? '?';
+    x.font = `700 ${big.length > 2 ? 104 : 140}px "Lilita One", system-ui, sans-serif`;
+    x.fillText(big, W / 2, H / 2 + 26);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    return t;
+  }, [text, red]);
+  useEffect(() => () => tex.dispose(), [tex]);
+  const ref = useRef<THREE.Group>(null);
+  const born = useRef(0);
+  useEffect(() => {
+    born.current = performance.now();
+  }, [text]);
+  // A little drop when the target is called, so you notice it change.
+  useFrame(() => {
+    if (!ref.current) return;
+    const t = Math.min(1, (performance.now() - born.current) / 380);
+    ref.current.position.y = 0.02 + (1 - t) * (1 - t) * 0.5;
+  });
+  return (
+    <group ref={ref} position={[-1.7, 0.02, 0.2]} rotation={[-Math.PI / 2, 0, 0.3]} scale={1.25}>
+      <mesh receiveShadow castShadow>
+        <planeGeometry args={[CARD.w * 1.05, CARD.h * 1.05]} />
+        <meshBasicMaterial map={tex} transparent />
+      </mesh>
+    </group>
+  );
+}
 
 /** The face-up pile, a loose stack behind the latest play. */
 function Pile({ count }: { count: number }) {
@@ -187,7 +247,7 @@ const HAND_CARD = { w: 0.34, h: 0.476 };
 const SKINS = ['#e9b98f', '#d9a77c', '#f0caa2', '#c48b62', '#e7b48a', '#f2c9a0', '#a8714c', '#ebbd94'];
 
 function HandFan({ cards, seat, selectable, selected, onToggle, target }: {
-  cards: Card[]; seat: number; selectable: boolean; selected: number[]; onToggle: (id: number) => void; target: LieState['target'];
+  cards: Card[]; seat: number; selectable: boolean; selected: number[]; onToggle: (id: number) => void; target: LieState['target'] | null;
 }) {
   const { size, gl } = useThree();
   const portrait = size.width / size.height < 1;
@@ -234,7 +294,7 @@ function HandFan({ cards, seat, selectable, selected, onToggle, target }: {
     };
   }, [gl, scrollMax, size.width]);
 
-  const isTarget = (c: Card) => c.rank === target.rank && (!target.suit || c.suit === target.suit);
+  const isTarget = (c: Card) => !!target && c.rank === target.rank && (!target.suit || c.suit === target.suit);
 
   return (
     <group position={pivot} rotation={[0.28, 0, 0]}>

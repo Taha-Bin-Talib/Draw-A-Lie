@@ -14,7 +14,6 @@ interface Props {
 
 export function ChatDock({ chat, events, players, youId, discussing }: Props) {
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'chat' | 'log'>('chat');
   const seen = useRef(chat.length ? chat[chat.length - 1].id : 0);
   const lastId = chat.length ? chat[chat.length - 1].id : 0;
   useEffect(() => {
@@ -32,34 +31,16 @@ export function ChatDock({ chat, events, players, youId, discussing }: Props) {
   return (
     <>
       {open && (
-        <section className="dock-panel" role="dialog" aria-label="Chat and game log">
+        <section className="dock-panel" role="dialog" aria-label="Chat">
           <header className="dock-head">
-            <div className="dock-tabs" role="tablist">
-              <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'on' : ''} onClick={() => setTab('chat')}>
-                Chat
-              </button>
-              <button role="tab" aria-selected={tab === 'log'} className={tab === 'log' ? 'on' : ''} onClick={() => setTab('log')}>
-                Game log
-              </button>
-            </div>
+            <b className="dock-title">Chat</b>
             <button className="dock-close" onClick={() => setOpen(false)} aria-label="Close chat">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
             </button>
           </header>
-          {tab === 'chat' ? (
-            <Chat chat={chat} players={players} youId={youId} highlight={discussing} />
-          ) : (
-            <div className="log">
-              {events.slice().reverse().map((e) => (
-                <div key={e.id} className={`log-line ${e.tone}`}>
-                  {e.text}
-                </div>
-              ))}
-              {events.length === 0 && <div className="muted">Nothing has happened yet</div>}
-            </div>
-          )}
+          <Chat chat={chat} players={players} youId={youId} highlight={discussing} />
         </section>
       )}
       <button

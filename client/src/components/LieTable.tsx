@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
-  LIE_PALETTE, RANK_LABEL, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode, cardImageUrl,
-  type Card, type ClientState, type LieState, type PublicPlayer, type Stroke,
+  ERASER_TRICKS, LIE_PALETTE, RANK_LABEL, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode, cardImageUrl,
+  type Card, type ClientState, type LieState, type PublicPlayer, type Rank, type Stroke,
 } from '../../../shared/types.ts';
 import { act, emit } from '../net.ts';
 import type { Mood } from './clay.tsx';
@@ -18,7 +18,13 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   const me = state.youId;
   const name: NameOf = (id) => state.players.find((p) => p.id === id)?.name ?? '';
   const isHost = state.players.find((p) => p.id === me)?.isHost;
-  const targetWords = `${RANK_LABEL[g.target.rank]}${g.target.suit ? ` of ${SUIT_NAME[g.target.suit]}` : ''}`;
+  // The leader calls the target. Until they do, the leader sees their own pick and everyone else a '?'.
+  const [callRank, setCallRank] = useState<Rank | null>(null);
+  const shownRank: Rank | null = g.targetCalled ? g.target.rank : g.you.canLead ? callRank : null;
+  const targetWords = shownRank
+    ? `${RANK_LABEL[shownRank]}${g.target.suit ? ` of ${SUIT_NAME[g.target.suit]}` : ''}`
+    : 'the target';
+  const targetText = shownRank ? `${RANK_LABEL[shownRank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}` : null;
   const [zoom, setZoom] = useState<number | null>(null);
   const [picking, setPicking] = useState(false); // choosing which card to call
   const [sel, setSel] = useState<number[]>([]);
@@ -29,6 +35,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   useEffect(() => {
     setPicking(false);
     setSel([]);
+    setCallRank(null);
     setErr('');
     setZoom(null);
   }, [turnKey]);
@@ -50,7 +57,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   const total =
     g.phase === 'lead' ? TIMES.lead
     : g.phase === 'respond' ? TIMES.respond
-    : g.phase === 'paint' ? (g.you.waiting ? TIMES.minPaint : TIMES.paintPerCard)
+    : g.phase === 'paint' ? (g.you.waiting ? TIMES.minPaint : TIMES.paint)
     : g.phase === 'reveal' ? TIMES.reveal
     : g.phase === 'trickEnd' ? TIMES.trickEnd
     : TIMES.roundEnd;
@@ -64,7 +71,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
     if (!ack.ok) setErr(ack.error ?? '');
   };
   const play = async () => {
-    const ack = await act({ type: 'play', cardIds: sel });
+    const ack = await act(g.you.canLead ? { type: 'play', cardIds: sel, rank: callRank ?? undefined } : { type: 'play', cardIds: sel });
     if (!ack.ok) setErr(ack.error ?? '');
   };
   const onBluff = () => {
@@ -79,11 +86,11 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
 
   return (
     <div className="lie-table">
-      <TableView state={state} g={g} me={me} name={name} seconds={seconds} total={total} targetWords={targetWords}
+      <TableView state={state} g={g} me={me} name={name} seconds={seconds} total={total} targetWords={targetWords} targetText={targetText}
         picking={picking} onCard={(i) => (picking ? call(i) : setZoom(i))}
         view={view} choose={choose} selectable={mayChoose} selected={sel} onToggle={toggleSel} />
 
-      <ActionBar g={g} me={me} name={name} targetWords={targetWords} sel={sel} picking={picking}
+      <ActionBar g={g} me={me} name={name} targetWords={targetWords} sel={sel} picking={picking} callRank={callRank} setCallRank={setCallRank}
         onBluff={onBluff} onPass={pass} onPlay={play} onCancelPick={() => setPicking(false)} err={err} />
 
       {/* In 3D your cards are in your hand on screen; the flat table keeps the tray. */}
@@ -149,7 +156,7 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
 // ---------- the table: 3D when the device can, flat otherwise ----------
 
 type TableProps = {
-  state: ClientState; g: LieState; me: string; name: NameOf; seconds: number | null; total: number; targetWords: string;
+  state: ClientState; g: LieState; me: string; name: NameOf; seconds: number | null; total: number; targetWords: string; targetText: string | null;
   picking: boolean; onCard: (i: number) => void;
 };
 
@@ -180,21 +187,17 @@ function TableView(props: TableProps & {
   const { view, choose } = props;
   const toggle = <ViewToggle view={view} choose={choose} />;
   if (view === '2d') return <div className="table-host">{toggle}<RoundTable {...props} /></div>;
-  const { state, g, me, name, seconds, total, targetWords, picking, onCard } = props;
-  const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
+  const { state, g, me, name, seconds, total, targetWords, targetText, picking, onCard } = props;
   return (
     <div className="table-host table3d">
       <Fallback onError={() => choose('2d')}>
         <Suspense fallback={<div className="table3d-loading">Setting the table…</div>}>
           <Table3D players={state.players} me={me} g={g} moodOf={moodFor(g)} turnLabel={turnLabelFor(g)} picking={picking} onCard={onCard}
-            selectable={props.selectable} selected={props.selected} onToggle={props.onToggle} />
+            selectable={props.selectable} selected={props.selected} onToggle={props.onToggle}
+            targetText={targetText} targetRed={g.target.suit === 'H' || g.target.suit === 'D'} />
         </Suspense>
       </Fallback>
       <div className="hud-top">
-        <div className="target">
-          <span>Target</span>
-          <b className={g.target.suit === 'H' || g.target.suit === 'D' ? 'red' : ''}>{target}</b>
-        </div>
         <div className="felt-meta">
           <span>{g.pileCount} in the pile</span>
           <span>Round {g.round} of 3</span>
@@ -211,27 +214,26 @@ function TableView(props: TableProps & {
 
 // ---------- the flat round table with seats around it ----------
 
-function RoundTable({ state, g, me, name, seconds, total, targetWords, picking, onCard }: TableProps) {
+function RoundTable({ state, g, me, name, seconds, total, targetWords, targetText, picking, onCard }: TableProps) {
   const players = state.players;
   const myIdx = Math.max(0, players.findIndex((p) => p.id === me));
   const n = players.length;
-  const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
-
   const moodOf = moodFor(g);
 
   return (
     <div className="table-wrap" style={{ ['--seats' as string]: n }}>
       <div className="round-felt">
         <div className="felt-top">
-          <div className="target">
-            <span>Target</span>
-            <b className={g.target.suit === 'H' || g.target.suit === 'D' ? 'red' : ''}>{target}</b>
-          </div>
           <div className="felt-meta">
             <span>{g.pileCount} in the pile</span>
             <span>Round {g.round} of 3</span>
           </div>
           <Timer seconds={seconds} total={total} />
+        </div>
+        {/* The target lies on the felt like a card. */}
+        <div className={`felt-target ${targetText ? '' : 'unknown'} ${g.target.suit === 'H' || g.target.suit === 'D' ? 'red' : ''}`} key={targetText ?? '?'} aria-label={`Target: ${targetText ?? 'not called yet'}`}>
+          <span>Target</span>
+          <b>{targetText ?? '?'}</b>
         </div>
         <div className="felt-center">
           <TableCenter g={g} me={me} name={name} targetWords={targetWords} picking={picking} onCard={onCard} />
@@ -294,7 +296,7 @@ function TableCenter({ g, me, name, targetWords, picking, onCard, noCards }: {
     return (
       <div className="stage-msg">
         <h2>{g.activeId === me ? 'Your lead' : `${name(g.activeId)} leads`}</h2>
-        <p>{g.activeId === me ? `Put down 1–4 cards and claim they're all ${targetWords}s.` : `They'll claim ${targetWords}s.`}</p>
+        <p>{g.activeId === me ? 'Call a target rank, then put down 1–4 cards you claim are all that rank.' : "They're calling this trick's target."}</p>
       </div>
     );
   if (g.phase === 'paint')
@@ -347,8 +349,9 @@ function TableCenter({ g, me, name, targetWords, picking, onCard, noCards }: {
 
 // ---------- what you can do this turn ----------
 
-function ActionBar({ g, me, name, targetWords, sel, picking, onBluff, onPass, onPlay, onCancelPick, err }: {
+function ActionBar({ g, me, name, targetWords, sel, picking, callRank, setCallRank, onBluff, onPass, onPlay, onCancelPick, err }: {
   g: LieState; me: string; name: NameOf; targetWords: string; sel: number[]; picking: boolean;
+  callRank: Rank | null; setCallRank: (r: Rank) => void;
   onBluff: () => void; onPass: () => void; onPlay: () => void; onCancelPick: () => void; err: string;
 }) {
   const y = g.you;
@@ -356,8 +359,20 @@ function ActionBar({ g, me, name, targetWords, sel, picking, onBluff, onPass, on
   if (y.canLead) {
     body = (
       <>
-        <span className="bar-hint">{sel.length ? `${sel.length} card${sel.length > 1 ? 's' : ''} picked` : 'Pick 1–4 cards from your hand'}</span>
-        <button className="btn" disabled={!sel.length} onClick={onPlay}>Claim {sel.length || ''} × {targetWords}</button>
+        <div className="call-rank" role="radiogroup" aria-label="Call the target">
+          <span className="bar-hint">Call a target</span>
+          <div className="rank-chips">
+            {(Object.keys(RANK_LABEL).map(Number) as Rank[]).map((r) => (
+              <button key={r} role="radio" aria-checked={callRank === r} className={`rank-chip ${callRank === r ? 'on' : ''}`} onClick={() => setCallRank(r)}>
+                {RANK_LABEL[r]}
+              </button>
+            ))}
+          </div>
+        </div>
+        <span className="bar-hint">{sel.length ? `${sel.length} card${sel.length > 1 ? 's' : ''} picked` : 'then pick 1–4 cards from your hand'}</span>
+        <button className="btn" disabled={!sel.length || !callRank} onClick={onPlay}>
+          {callRank ? `Claim ${sel.length || ''} × ${targetWords}` : 'Call a target first'}
+        </button>
       </>
     );
   } else if (y.canCall && picking) {
@@ -391,7 +406,7 @@ function ActionBar({ g, me, name, targetWords, sel, picking, onBluff, onPass, on
     const text =
       g.phase === 'respond' ? `${who} is deciding: Bluff, pass or add`
       : g.phase === 'paint' ? `${who} is painting`
-      : g.phase === 'lead' ? `${who} leads`
+      : g.phase === 'lead' ? `${who} is calling a target`
       : g.phase === 'reveal' ? 'Turning the card over…'
       : '';
     body = <span className="bar-hint muted">{text}{g.phase === 'respond' && g.play?.playerId === me ? ' — hold your nerve' : ''}</span>;
@@ -409,6 +424,8 @@ function ActionBar({ g, me, name, targetWords, sel, picking, onBluff, onPass, on
 
 function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
   const paint = g.you.paint!;
+  const y = g.you;
+  const canErase = y.eraser.ready || y.eraser.inUse;
   const [strokes, setStrokes] = useState<Stroke[]>(paint.strokes);
   const [undone, setUndone] = useState<Stroke[]>([]);
   const [lost, setLost] = useState(false);
@@ -456,7 +473,14 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
         <p className="muted">
           {paint.isReal
             ? "Real cards can be painted too, so a brush in your hand doesn't give you away."
-            : "Rub out the rank and suit with the eraser, then paint the target's rank in the corner and its suit in the frame."}
+            : canErase
+              ? "Rub out the rank and suit with the eraser, then paint the target's rank in the corner and its suit in the frame."
+              : "Paint the target's rank in the corner and its suit in the frame, over the old ink. Win more tricks to earn the eraser."}
+        </p>
+        <p className={`eraser-meter ${canErase ? 'ready' : ''}`}>
+          {y.eraser.inUse ? 'Eraser in use: it works on every card of this play.'
+            : y.eraser.ready ? 'You earned the eraser: one play\'s worth. It\'s spent the moment you rub.'
+            : `Eraser: ${y.eraser.progress}/${ERASER_TRICKS} tricks won`}
         </p>
         {lost && <p className="error" role="alert">One stroke didn't save and was taken off. Please redo it.</p>}
       </div>
@@ -465,6 +489,11 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
         overlay={cardImageUrl(paint.card, 'border')}
         strokes={strokes}
         palette={LIE_PALETTE}
+        eraser={{
+          enabled: canErase,
+          hint: canErase ? 'Eraser: rubs ink back to bare card' : `Win ${ERASER_TRICKS} tricks to earn the eraser (${y.eraser.progress}/${ERASER_TRICKS})`,
+          badge: canErase ? undefined : `${y.eraser.progress}/${ERASER_TRICKS}`,
+        }}
         editable
         onStroke={onStroke}
         onUndo={onUndo}
@@ -489,7 +518,7 @@ function Painter({ g, targetWords }: { g: LieState; targetWords: string }) {
 
 function Hand({ g, selectable, sel, setSel }: { g: LieState; selectable: boolean; sel: number[]; setSel: (f: (s: number[]) => number[]) => void }) {
   const hand = g.you.hand;
-  const isTarget = (c: Card) => c.rank === g.target.rank && (!g.target.suit || c.suit === g.target.suit);
+  const isTarget = (c: Card) => g.targetCalled && c.rank === g.target.rank && (!g.target.suit || c.suit === g.target.suit);
   const toggle = (id: number) => {
     if (!selectable) return;
     setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));

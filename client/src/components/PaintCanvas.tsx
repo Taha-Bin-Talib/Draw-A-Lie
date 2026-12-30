@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { BRUSH_SIZES, CARD_COLORS, CARD_H, CARD_W, MAX_POINTS_PER_STROKE, type Stroke } from '../../../shared/types.ts';
+import { BRUSH_DEFAULT, BRUSH_MAX, BRUSH_MIN, CARD_COLORS, CARD_H, CARD_W, MAX_POINTS_PER_STROKE, type Stroke } from '../../../shared/types.ts';
 
 interface Props {
   /** Image painted over (a card face). Omit for a blank sheet. */
@@ -22,6 +22,11 @@ interface Props {
   /** 'studio': paint pots down the left and tool tiles on top (card painting). 'bar': one row underneath. */
   layout?: 'studio' | 'bar';
   extraTools?: React.ReactNode;
+  /**
+   * The eraser. Left out: there is one whenever the palette holds the paper colour. Given: shown,
+   * and usable only when enabled (otherwise locked, with the hint saying how to earn it).
+   */
+  eraser?: { enabled: boolean; hint: string; badge?: string };
 }
 
 const SCALE = 2; // backing store resolution
@@ -65,7 +70,7 @@ const Svg = ({ children }: { children: React.ReactNode }) => (
 
 export function PaintCanvas({
   background, overlay, strokes, liveStroke, palette, editable, onStroke, onUndo, onRedo, canRedo, onLive, className, tools = true,
-  layout = 'bar', extraTools,
+  layout = 'bar', extraTools, eraser,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const current = useRef<Stroke | null>(null);
@@ -74,15 +79,23 @@ export function PaintCanvas({
   const paper = background ? CARD_COLORS.paper : SHEET;
   const [color, setColor] = useState<string>(palette?.[0] ?? '#111111');
   const [erasing, setErasing] = useState(false);
-  const canErase = !!palette?.includes(paper);
+  const showErase = eraser ? true : !!palette?.includes(paper);
+  const canErase = eraser ? eraser.enabled : showErase;
   const inks = (palette ?? ['#111111']).filter((c) => c !== paper);
-  const [width, setWidth] = useState<number>(BRUSH_SIZES[1]);
+  // The brush and the eraser keep their own sizes, set with a slider.
+  const [brushW, setBrushW] = useState<number>(BRUSH_DEFAULT);
+  const [eraseW, setEraseW] = useState<number>(24);
   const [bg, setBg] = useState<HTMLImageElement | null>(null);
   const [over, setOver] = useState<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (palette && !palette.includes(color)) setColor(palette[0]);
   }, [palette, color]);
+  useEffect(() => {
+    if (erasing && !canErase) setErasing(false);
+  }, [erasing, canErase]);
+  const width = erasing ? eraseW : brushW;
+  const setWidth = (w: number) => (erasing ? setEraseW(w) : setBrushW(w));
 
   useEffect(() => {
     if (!background) return setBg(null);
@@ -182,8 +195,30 @@ export function PaintCanvas({
     setColor(c);
     setErasing(false);
   };
-  const nextSize = () => setWidth((w) => BRUSH_SIZES[(BRUSH_SIZES.indexOf(w as (typeof BRUSH_SIZES)[number]) + 1) % BRUSH_SIZES.length]);
-  const dot = Math.min(26, width * 0.75 + 4);
+  const dot = Math.min(26, width * 0.62 + 3);
+  const sizeSlider = (small = false) => (
+    <label className={`size-slider ${small ? 'small' : ''}`} title={erasing ? 'Eraser size' : 'Brush size'}>
+      <span className="size-dot" style={{ width: dot, height: dot, background: erasing ? paper : color }} />
+      <input
+        type="range" min={BRUSH_MIN} max={BRUSH_MAX} step={1} value={width}
+        onChange={(e) => setWidth(Number(e.target.value))}
+        aria-label={erasing ? 'Eraser size' : 'Brush size'}
+      />
+    </label>
+  );
+  const eraserTile = (small = false) => showErase && (
+    <button
+      className={`tile ${small ? 'small' : ''} ${erasing ? 'on' : ''} ${canErase ? '' : 'locked'}`}
+      onClick={() => canErase && setErasing((x) => !x)}
+      aria-label={canErase ? 'Eraser' : `Eraser locked: ${eraser?.hint ?? ''}`}
+      aria-pressed={erasing}
+      aria-disabled={!canErase}
+      title={canErase ? (eraser?.hint ?? 'Eraser: rubs ink back to bare paper') : eraser?.hint}
+    >
+      <Svg>{Icon.eraser}</Svg>
+      {eraser?.badge && <span className="tile-badge">{eraser.badge}</span>}
+    </button>
+  );
 
   const canvasEl = (
     <canvas
@@ -213,14 +248,8 @@ export function PaintCanvas({
               <Svg>{Icon.redo}</Svg>
             </button>
           )}
-          <button className="tile" onClick={nextSize} aria-label={`Brush size ${width}, tap for the next size`} title="Brush size">
-            <span className="size-dot" style={{ width: dot, height: dot, background: erasing ? paper : color }} />
-          </button>
-          {canErase && (
-            <button className={`tile ${erasing ? 'on' : ''}`} onClick={() => setErasing((x) => !x)} aria-label="Eraser" aria-pressed={erasing} title="Eraser: rubs ink back to bare card">
-              <Svg>{Icon.eraser}</Svg>
-            </button>
-          )}
+          {eraserTile()}
+          {sizeSlider()}
         </div>
         <div className="studio-body">
           <div className="pots" role="radiogroup" aria-label="Paint colour">
@@ -253,14 +282,8 @@ export function PaintCanvas({
               <button key={c} className={`pot small ${c === color && !erasing ? 'on' : ''}`} style={{ ['--pot' as string]: c }} onClick={() => pickInk(c)} aria-label={NAMES[c] ?? `Colour ${c}`} />
             ))}
           </div>
-          {canErase && (
-            <button className={`tile small ${erasing ? 'on' : ''}`} onClick={() => setErasing((x) => !x)} aria-label="Eraser" aria-pressed={erasing}>
-              <Svg>{Icon.eraser}</Svg>
-            </button>
-          )}
-          <button className="tile small" onClick={nextSize} aria-label={`Brush size ${width}, tap for the next size`}>
-            <span className="size-dot" style={{ width: dot * 0.8, height: dot * 0.8, background: erasing ? paper : color }} />
-          </button>
+          {eraserTile(true)}
+          {sizeSlider(true)}
           {onUndo && (
             <button className="tile small" onClick={onUndo} disabled={!strokes.length} aria-label="Undo">
               <Svg>{Icon.undo}</Svg>

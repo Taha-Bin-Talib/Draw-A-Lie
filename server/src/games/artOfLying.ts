@@ -1,17 +1,18 @@
 // Rules engine for "The Art of Lying", played turn by turn like Bluff.
 //
 // A trick starts when the player in turn leads: they put down 1–4 cards and claim they are all the
-// target rank. Then the turn moves to the left, one player at a time. The player in turn may:
+// target rank, which they call themselves. Then the turn moves to the left, one player at a time. The player in turn may:
 //   - call Bluff on one card of the most recent play,
 //   - pass, or
 //   - add 1–4 cards of their own, claimed as the same target.
 // If everyone passes back to the last player who played, the trick ends: the pile is cleared and
-// that player leads the next trick with the next target. A call ends the trick too: the loser picks
+// that player leads the next trick and calls a new target. Whoever wins a trick (everyone passes on
+// their play, or they win a Bluff call) moves one step toward the eraser: three wins earn one use. A call ends the trick too: the loser picks
 // up the pile and the winner leads.
 //
 // Everything secret lives here on the server: hands, the pile, and which played cards are fakes.
 import {
-  CARD_COLORS, LIE_PALETTE, MAX_PLAYERS, cleanStroke, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
+  CARD_COLORS, ERASER_TRICKS, LIE_PALETTE, MAX_PLAYERS, cleanStroke, MAX_STROKES_PER_CANVAS, RANK_LABEL, SUITS, SUIT_SYMBOL, TIMES, isValidStroke,
   type Action, type Card, type LiePhase, type LieState, type Rank, type Stroke, type Suit,
 } from '../../../shared/types.ts';
 import { baseCardPng, tableCardPng, toDataUrl } from '../render.ts';
@@ -44,6 +45,8 @@ interface Play {
   revealed: { index: number; card: Card; painted: boolean; realImage: string } | null;
   /** Fake points are paid once, when the next player lets the play stand. */
   settled: boolean;
+  /** The player spent their eraser on this play, so they may erase on any of its cards. */
+  erasing: boolean;
 }
 
 export interface LieOptions {
@@ -62,6 +65,10 @@ export class ArtOfLying implements Game {
   private roundWins: Record<string, number> = {};
   private targetRank: Rank = 1;
   private targetSuit: Suit | null = null;
+  private targetCalled = false;
+  /** Tricks won toward the next eraser, and whether an eraser is waiting to be used. */
+  private eraserWins: Record<string, number> = {};
+  private eraserReady: Record<string, boolean> = {};
   private activeIdx = 0;
   private leaderIdx = 0;
   private roundStartIdx = -1;
@@ -77,7 +84,11 @@ export class ArtOfLying implements Game {
     if (players.length < 2 || players.length > MAX_PLAYERS) throw new Error(`Art of Lying needs 2–${MAX_PLAYERS} players`);
     this.rng = opts.rng ?? Math.random;
     this.render = opts.render ?? ((c, s) => toDataUrl(tableCardPng(c, s)));
-    for (const p of players) this.roundWins[p] = 0;
+    for (const p of players) {
+      this.roundWins[p] = 0;
+      this.eraserWins[p] = 0;
+      this.eraserReady[p] = false;
+    }
   }
 
   start() {
@@ -110,15 +121,24 @@ export class ArtOfLying implements Game {
     this.players.forEach((p, i) => this.hands.set(p, sortHand(deck.slice(i * per, (i + 1) * per))));
     this.pile = deck.slice(per * this.players.length); // extras start the pile, face up
     this.discarded = 0;
-    this.targetRank = 13; // advanced to A by the first trick
     this.roundStartIdx = this.next(this.roundStartIdx);
     this.host.event(`Round ${this.round} — cards dealt${this.pile.length ? `, ${this.pile.length} extra to the pile` : ''}.`);
     this.startTrick(this.roundStartIdx);
   }
 
-  /** A new trick: the next target, led by the given seat. */
+  /** A trick win counts toward the eraser. Once it's earned, wins don't stack until it's used. */
+  private winTrick(playerId: string) {
+    if (this.eraserReady[playerId]) return;
+    this.eraserWins[playerId]++;
+    if (this.eraserWins[playerId] >= ERASER_TRICKS) {
+      this.eraserReady[playerId] = true;
+      this.host.event(`${this.host.nameOf(playerId)} won ${ERASER_TRICKS} tricks and earned the eraser.`, 'good');
+    }
+  }
+
+  /** A new trick led by the given seat. The leader calls its target when they play. */
   private startTrick(leaderIdx: number) {
-    this.targetRank = ((this.targetRank % 13) + 1) as Rank;
+    this.targetCalled = false;
     this.targetSuit = this.opts.hardMode ? SUITS[Math.floor(this.rng() * 4)] : null;
     this.leaderIdx = leaderIdx;
     this.activeIdx = leaderIdx;
@@ -133,7 +153,9 @@ export class ArtOfLying implements Game {
   /** The leader ran out of time: play one card for them, a real one if they hold it. */
   private autoLead() {
     const hand = this.hands.get(this.activeId)!;
-    const card = hand.find((c) => this.isTarget(c)) ?? hand[0];
+    const card = hand[0];
+    this.targetRank = card.rank; // call what they hold, honestly
+    this.targetCalled = true;
     this.host.event(`${this.host.nameOf(this.activeId)} ran out of time — one card played for them.`, 'bad');
     this.doPlay(this.activeId, [card.id], true);
   }
@@ -155,21 +177,22 @@ export class ArtOfLying implements Game {
       call: null,
       revealed: null,
       settled: false,
+      erasing: false,
     };
     this.trickPlays++;
     this.passes = 0;
     if (skipPaint || !this.host.isConnected(playerId)) return this.cardsDown();
     // Every play goes through the paint phase, honest ones included, and every card can be painted.
     this.phase = 'paint';
-    this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
+    this.host.setTimer(TIMES.paint, () => this.nextPaint(true));
     this.host.changed();
   }
 
+  /** One timer covers the whole play: moving to the next card doesn't reset it. */
   private nextPaint(all = false) {
     const play = this.play!;
     play.paintPos = all ? play.cards.length : play.paintPos + 1;
     if (play.paintPos < play.cards.length) {
-      this.host.setTimer(TIMES.paintPerCard, () => this.nextPaint());
       this.host.changed();
       return;
     }
@@ -226,6 +249,7 @@ export class ArtOfLying implements Game {
     this.host.event(`Everyone passed. ${this.pile.length} cards are cleared and ${this.host.nameOf(last)} leads.`);
     this.pile = [];
     this.phase = 'trickEnd';
+    this.winTrick(last);
     this.host.setTimer(TIMES.trickEnd, () => this.startTrick(this.players.indexOf(last)));
     this.host.changed();
   }
@@ -250,6 +274,7 @@ export class ArtOfLying implements Game {
       this.host.event(`"Bluff!" — but it was real. ${this.host.nameOf(by)} picks up ${pileSize} cards.`, 'bad');
     }
     this.settle(play, index);
+    this.winTrick(winner);
     this.phase = 'reveal';
     this.host.setTimer(TIMES.reveal, () => {
       if (this.hands.get(liar)!.length === 0) return this.winRound(liar); // a true last play wins
@@ -298,6 +323,12 @@ export class ArtOfLying implements Game {
         if (new Set(ids).size !== ids.length) return 'Duplicate cards.';
         const hand = this.hands.get(playerId)!;
         if (!ids.every((id) => hand.some((c) => c.id === id))) return "You don't hold those cards.";
+        if (leading) {
+          const r = action.rank;
+          if (!Number.isInteger(r) || (r as number) < 1 || (r as number) > 13) return 'Call a target rank for this trick.';
+          this.targetRank = r as Rank;
+          this.targetCalled = true;
+        }
         this.doPlay(playerId, ids);
         return null;
       }
@@ -320,6 +351,13 @@ export class ArtOfLying implements Game {
         if (!isValidStroke(action.stroke, LIE_PALETTE)) return 'Invalid stroke.';
         const strokes = play.strokes[play.paintPos];
         if (strokes.length >= MAX_STROKES_PER_CANVAS) return 'Too many strokes.';
+        if (action.stroke.erase && !play.erasing) {
+          if (!this.eraserReady[playerId]) return `Win ${ERASER_TRICKS} tricks to earn the eraser.`;
+          // Spend it: erasing is open for the rest of this play, then the count starts again.
+          this.eraserReady[playerId] = false;
+          this.eraserWins[playerId] = 0;
+          play.erasing = true;
+        }
         strokes.push(cleanStroke(action.stroke, CARD_COLORS.paper));
         return null;
       }
@@ -369,6 +407,7 @@ export class ArtOfLying implements Game {
       round: this.round,
       roundWins: { ...this.roundWins },
       target: { rank: this.targetRank, suit: this.targetSuit },
+      targetCalled: this.targetCalled,
       activeId: this.activeId,
       leaderId: this.players[this.leaderIdx],
       handCounts: Object.fromEntries(this.players.map((p) => [p, this.hands.get(p)?.length ?? 0])),
@@ -391,13 +430,18 @@ export class ArtOfLying implements Game {
         canCall: this.phase === 'respond' && myTurn,
         canPass: this.phase === 'respond' && myTurn,
         canAdd: this.canAdd(viewerId),
+        eraser: {
+          ready: this.eraserReady[viewerId] ?? false,
+          inUse: painting && !!play?.erasing,
+          progress: this.eraserWins[viewerId] ?? 0,
+        },
       },
     };
   }
 
   // test helpers
   _debug() {
-    return { hands: this.hands, pile: this.pile, play: this.play, targetRank: this.targetRank, phase: this.phase, activeIdx: this.activeIdx };
+    return { hands: this.hands, pile: this.pile, play: this.play, targetRank: this.targetRank, eraserWins: this.eraserWins, eraserReady: this.eraserReady, phase: this.phase, activeIdx: this.activeIdx };
   }
 
   dispose() {

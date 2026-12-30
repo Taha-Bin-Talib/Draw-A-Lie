@@ -50,12 +50,12 @@ async function main() {
   const others = bots.filter((x) => x !== leader);
   const fake = lie(leader).you.hand.find((card) => card.rank !== g.target.rank)!;
   console.log(`${leader.name} leads, target ${g.target.rank}, faking with ${fake.rank}${fake.suit} (id ${fake.id})`);
-  console.log('play ->', (await call(leader.s, 'action', { type: 'play', cardIds: [fake.id] })).ok);
+  console.log('play ->', (await call(leader.s, 'action', { type: 'play', cardIds: [fake.id], rank: g.target.rank })).ok);
   await until(() => bots.every((x) => lie(x).phase === 'paint'), 'paint phase');
   console.log('others see endsAt hidden during paint:', others.every((o) => o.state!.endsAt === null));
   console.log('bad stroke ->', (await call(leader.s, 'action', { type: 'stroke', stroke: { color: '#00ff00', width: 10, points: [1, 1, 2, 2] } })).error);
   for (let i = 0; i < 5; i++) {
-    await call(leader.s, 'action', { type: 'stroke', stroke: { color: '#ece6d8', width: 30, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
+    await call(leader.s, 'action', { type: 'stroke', stroke: { color: '#2b2622', width: 30, points: [20 + i * 40, 40, 40 + i * 40, 300] } });
   }
   console.log('paintDone ->', (await call(leader.s, 'action', { type: 'paintDone', all: true })).ok);
   await until(() => lie(a).phase === 'respond', 'respond phase', 10000);

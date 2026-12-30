@@ -63,14 +63,14 @@ export function HowToPlay() {
             <span className="step-num">1</span>
             <h3>Lead the target</h3>
             <TargetArt />
-            <p>Each trick has a target rank: A, then 2, 3 … K and round again. The leader puts down 1–4 cards and claims they're all the target.</p>
+            <p>Whoever starts a trick calls its target rank, any rank they like, then puts down 1–4 cards and claims they're all that rank.</p>
             <span className="step-foot mint">Match the target</span>
           </article>
           <article className="step">
             <span className="step-num">2</span>
             <h3>Paint, then play face up</h3>
             <PaintArt />
-            <p>Wrong card? Rub out its rank and suit with the eraser and paint the target's in 20 seconds. You may paint real cards too, as decoys. Then they land flat on the table.</p>
+            <p>Wrong card? Paint the target's rank and suit over it: you get a minute for the whole play. Win 3 tricks to earn the eraser for one play. You may paint real cards too, as decoys.</p>
             <span className="step-foot coral">Every card face up</span>
           </article>
           <article className="step">
@@ -95,7 +95,7 @@ export function HowToPlay() {
           <h2>Draw the secret word without giving it away</h2>
           <p className="muted">
             Everyone draws the secret word except the impostors (1 for 3–4 players, 2 for 5–8). They only get the category and a hint close to the word.
-            Three rounds of 30-second turns, then 90 seconds to discuss and vote at the same time.
+            Three rounds of one-minute turns, then 90 seconds to discuss and vote at the same time.
           </p>
         </header>
         <div className="spectrum" aria-hidden />
