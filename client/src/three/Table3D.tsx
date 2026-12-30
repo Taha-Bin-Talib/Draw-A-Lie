@@ -10,6 +10,12 @@ import { InHands, RoomCanvas, seatPos, useSkin } from './scene.tsx';
 import { CARD_CREAM, urlTexture } from './textures.ts';
 
 const CARD = { w: 0.86, h: 1.2, t: 0.01 };
+/** Every play is thrown onto one pile in the middle of the table, on top of the cards already there. */
+const PILE_AT = new THREE.Vector3(0, 0, -0.15);
+const LAYER = 0.012; // height of each layer in the pile
+const SPREAD = 0.4; // the newest play fans out a little so each of its cards can be tapped
+
+interface PastPlay { key: string; images: string[]; spin: number; dx: number; dz: number }
 
 export interface Table3DProps {
   players: PublicPlayer[];
@@ -44,11 +50,38 @@ function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable,
   const center = useMemo(() => new THREE.Vector3(0, 0, 0.3), []);
   const mySeat = players[myIdx]?.seat ?? 0;
 
+  // The last few plays of this trick stay visible face up under the newest one, like a real pile.
+  const playKey = g.play?.images ? `${g.round}-${g.trick.plays}-${g.play.playerId}` : null;
+  const [past, setPast] = useState<PastPlay[]>([]);
+  const prev = useRef<{ key: string; images: string[] } | null>(null);
+  useEffect(() => {
+    if (g.pileCount === 0) {
+      setPast([]);
+      prev.current = null;
+      return;
+    }
+    if (!playKey || !g.play?.images) return;
+    const before = prev.current;
+    if (before && before.key !== playKey) {
+      const h = hash(before.key);
+      setPast((p) => [...p, { key: before.key, images: before.images, spin: Math.sin(h) * 0.5, dx: Math.sin(h * 1.7) * 0.12, dz: Math.cos(h * 2.3) * 0.1 }].slice(-3));
+    }
+    prev.current = { key: playKey, images: g.play.images };
+  }, [playKey, g.pileCount]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shownPast = g.pileCount === 0 ? [] : past;
+  const newest = g.play?.images?.length ?? 0;
+  const blank = Math.max(0, g.pileCount - newest - shownPast.reduce((a, p) => a + p.images.length, 0));
+  const blankLayers = Math.min(24, Math.ceil(blank / 2));
+  const topY = blankLayers * LAYER + shownPast.length * LAYER + 0.012;
+
   return (
     <>
-      <Pile count={g.pileCount} />
+      <Pile layers={blankLayers} />
+      {shownPast.map((p, k) => (
+        <PastCards key={p.key} play={p} y={blankLayers * LAYER + k * LAYER + 0.008} />
+      ))}
       <TargetCard text={targetText} red={targetRed} />
-      <PlayedCards g={g} from={g.play ? (g.play.playerId === me ? new THREE.Vector3(0, 1.4, 4.2) : new THREE.Vector3(...seatOf(g.play.playerId)).setY(1)) : center} picking={picking} onCard={onCard} />
+      <PlayedCards g={g} topY={topY} from={g.play ? (g.play.playerId === me ? new THREE.Vector3(0, 1.4, 4.2) : new THREE.Vector3(...seatOf(g.play.playerId)).setY(1)) : center} picking={picking} onCard={onCard} />
       {players.map((p) =>
         p.id === me ? null : (
           <Person3D
@@ -123,7 +156,7 @@ function TargetCard({ text, red }: { text: string | null; red: boolean }) {
     ref.current.position.y = 0.02 + (1 - t) * (1 - t) * 0.5;
   });
   return (
-    <group ref={ref} position={[-1.7, 0.02, 0.2]} rotation={[-Math.PI / 2, 0, 0.3]} scale={1.25}>
+    <group ref={ref} position={[-1.95, 0.02, 0.25]} rotation={[-Math.PI / 2, 0, 0.3]} scale={1.25}>
       <mesh receiveShadow castShadow>
         <planeGeometry args={[CARD.w * 1.05, CARD.h * 1.05]} />
         <meshBasicMaterial map={tex} transparent />
@@ -132,12 +165,17 @@ function TargetCard({ text, red }: { text: string | null; red: boolean }) {
   );
 }
 
-/** The face-up pile, a loose stack behind the latest play. */
-function Pile({ count }: { count: number }) {
-  const layers = Math.min(24, Math.ceil(count / 2));
+function hash(s: string) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100003;
+  return h;
+}
+
+/** The bottom of the pile in the middle of the table: older cards, a loose stack. */
+function Pile({ layers }: { layers: number }) {
   const rots = useMemo(() => Array.from({ length: 24 }, (_, i) => Math.sin(i * 12.9898) * 0.5), []);
   return (
-    <group position={[0, 0.005, -1.45]}>
+    <group position={[PILE_AT.x, 0.005, PILE_AT.z]}>
       {Array.from({ length: layers }, (_, i) => (
         <mesh key={i} position={[Math.sin(i * 3.1) * 0.05, i * 0.012, Math.cos(i * 2.3) * 0.05]} rotation={[0, rots[i], 0]} material={creamMat} castShadow receiveShadow>
           <boxGeometry args={[CARD.w, CARD.t, CARD.h]} />
@@ -147,8 +185,34 @@ function Pile({ count }: { count: number }) {
   );
 }
 
-/** The most recent play: each card flies from the player's seat and lands flat, face up. */
-function PlayedCards({ g, from, picking, onCard }: { g: LieState; from: THREE.Vector3; picking: boolean; onCard: (i: number) => void }) {
+/** Earlier plays in this trick, lying face up under the newest one. */
+function PastCards({ play, y }: { play: PastPlay; y: number }) {
+  const n = play.images.length;
+  return (
+    <group position={[PILE_AT.x + play.dx, y, PILE_AT.z + play.dz]} rotation={[0, play.spin, 0]}>
+      {play.images.map((src, i) => (
+        <StillCard key={i} url={src} x={(i - (n - 1) / 2) * SPREAD} y={i * 0.002} />
+      ))}
+    </group>
+  );
+}
+
+function StillCard({ url, x, y }: { url: string; x: number; y: number }) {
+  const face = useMemo(() => new THREE.MeshStandardMaterial({ map: urlTexture(url), roughness: 0.7 }), [url]);
+  return (
+    <group position={[x, y, 0]}>
+      <mesh castShadow receiveShadow material={creamMat}>
+        <boxGeometry args={[CARD.w, CARD.t, CARD.h]} />
+      </mesh>
+      <mesh position={[0, CARD.t / 2 + 0.0008, 0]} rotation={[-Math.PI / 2, 0, 0]} material={face}>
+        <planeGeometry args={[CARD.w, CARD.h]} />
+      </mesh>
+    </group>
+  );
+}
+
+/** The most recent play: each card flies from the player's seat onto the top of the pile, face up. Only these can be called. */
+function PlayedCards({ g, from, topY, picking, onCard }: { g: LieState; from: THREE.Vector3; topY: number; picking: boolean; onCard: (i: number) => void }) {
   const play = g.play;
   if (!play?.images) return null;
   const key = `${g.round}-${g.trick.plays}-${play.playerId}`;
@@ -161,10 +225,11 @@ function PlayedCards({ g, from, picking, onCard }: { g: LieState; from: THREE.Ve
           url={src}
           revealUrl={play.revealed?.index === i ? play.revealed.realImage : null}
           from={from}
-          to={new THREE.Vector3((i - (n - 1) / 2) * (CARD.w + 0.18), 0.014 + i * 0.002, 0.7)}
-          spin={Math.sin(i * 7.7 + n) * 0.12}
+          to={new THREE.Vector3(PILE_AT.x + (i - (n - 1) / 2) * SPREAD, topY + i * 0.003, PILE_AT.z + 0.08)}
+          spin={Math.sin(i * 7.7 + n) * 0.08}
           delay={i * 0.09}
           picking={picking}
+          fresh={g.phase === 'respond'}
           onClick={() => onCard(i)}
         />
       ))}
@@ -172,9 +237,9 @@ function PlayedCards({ g, from, picking, onCard }: { g: LieState; from: THREE.Ve
   );
 }
 
-function FlyingCard({ url, revealUrl, from, to, spin, delay, picking, onClick }: {
+function FlyingCard({ url, revealUrl, from, to, spin, delay, picking, fresh, onClick }: {
   url: string; revealUrl: string | null; from: THREE.Vector3; to: THREE.Vector3; spin: number; delay: number;
-  picking: boolean; onClick: () => void;
+  picking: boolean; fresh: boolean; onClick: () => void;
 }) {
   const ref = useRef<THREE.Group>(null);
   const start = useRef<number | null>(null);
@@ -231,6 +296,13 @@ function FlyingCard({ url, revealUrl, from, to, spin, delay, picking, onClick }:
       <mesh ref={faceMesh} position={[0, CARD.t / 2 + 0.0008, 0]} rotation={[-Math.PI / 2, 0, 0]} material={face}>
         <planeGeometry args={[CARD.w, CARD.h]} />
       </mesh>
+      {/* A warm edge marks the newest play: the only cards that can be called. */}
+      {fresh && !picking && (
+        <mesh position={[0, -CARD.t / 2 - 0.0005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <planeGeometry args={[CARD.w + 0.06, CARD.h + 0.06]} />
+          <meshBasicMaterial color="#e8a13a" transparent opacity={0.85} />
+        </mesh>
+      )}
       {picking && (
         <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
           <ringGeometry args={[0.66, 0.72, 4, 1, Math.PI / 4]} />
