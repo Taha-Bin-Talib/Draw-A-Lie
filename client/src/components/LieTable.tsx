@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   LIE_PALETTE, RANK_LABEL, SUIT_NAME, SUIT_SYMBOL, TIMES, cardCode, cardImageUrl,
   type Card, type ClientState, type LieState, type PublicPlayer, type Stroke,
@@ -7,33 +7,9 @@ import { act, emit } from '../net.ts';
 import type { Mood } from './clay.tsx';
 import { Avatar, Timer, sfx } from './common.tsx';
 import { PaintCanvas } from './PaintCanvas.tsx';
+import { Fallback, ViewToggle, useView } from './view3d.tsx';
 
 const Table3D = lazy(() => import('../three/Table3D.tsx'));
-
-/** Does this device have WebGL at all? */
-const hasWebGL = (() => {
-  try {
-    const c = document.createElement('canvas');
-    return !!(c.getContext('webgl2') || c.getContext('webgl'));
-  } catch {
-    return false;
-  }
-})();
-const VIEW_KEY = 'draw-a-lie:view';
-
-/** If the 3D scene crashes on some device, fall back to the flat table instead of a blank screen. */
-class Fallback extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() {
-    return { failed: true };
-  }
-  componentDidCatch() {
-    this.props.onError();
-  }
-  render() {
-    return this.state.failed ? null : this.props.children;
-  }
-}
 
 type NameOf = (id: string | null) => string;
 
@@ -98,16 +74,20 @@ export function LieTable({ state, seconds }: { state: ClientState; seconds: numb
   };
 
   const mayChoose = g.you.canLead || g.you.canAdd;
+  const { view, choose } = useView();
+  const toggleSel = (id: number) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : s.length >= 4 ? s : [...s, id]));
 
   return (
     <div className="lie-table">
       <TableView state={state} g={g} me={me} name={name} seconds={seconds} total={total} targetWords={targetWords}
-        picking={picking} onCard={(i) => (picking ? call(i) : setZoom(i))} />
+        picking={picking} onCard={(i) => (picking ? call(i) : setZoom(i))}
+        view={view} choose={choose} selectable={mayChoose} selected={sel} onToggle={toggleSel} />
 
       <ActionBar g={g} me={me} name={name} targetWords={targetWords} sel={sel} picking={picking}
         onBluff={onBluff} onPass={pass} onPlay={play} onCancelPick={() => setPicking(false)} err={err} />
 
-      <Hand g={g} selectable={mayChoose} sel={sel} setSel={setSel} />
+      {/* In 3D your cards are in your hand on screen; the flat table keeps the tray. */}
+      {view === '2d' && <Hand g={g} selectable={mayChoose} sel={sel} setSel={setSel} />}
 
       {g.phase === 'paint' && (g.you.paint || g.you.waiting) && (
         <div className="sheet" role="dialog" aria-label="Paint your cards">
@@ -194,23 +174,11 @@ function turnLabelFor(g: LieState) {
       : null;
 }
 
-function TableView(props: TableProps) {
-  const [view, setView] = useState<'3d' | '2d'>(() => {
-    try {
-      const saved = localStorage.getItem(VIEW_KEY);
-      if (saved === '2d' || saved === '3d') return hasWebGL ? saved : '2d';
-    } catch { /* storage unavailable */ }
-    return hasWebGL ? '3d' : '2d';
-  });
-  const choose = (v: '3d' | '2d') => {
-    setView(v);
-    try { localStorage.setItem(VIEW_KEY, v); } catch { /* storage unavailable */ }
-  };
-  const toggle = hasWebGL && (
-    <button className="view-toggle" onClick={() => choose(view === '3d' ? '2d' : '3d')} aria-label={view === '3d' ? 'Switch to the flat table' : 'Switch to the 3D table'}>
-      {view === '3d' ? '2D' : '3D'}
-    </button>
-  );
+function TableView(props: TableProps & {
+  view: '3d' | '2d'; choose: (v: '3d' | '2d') => void; selectable: boolean; selected: number[]; onToggle: (id: number) => void;
+}) {
+  const { view, choose } = props;
+  const toggle = <ViewToggle view={view} choose={choose} />;
   if (view === '2d') return <div className="table-host">{toggle}<RoundTable {...props} /></div>;
   const { state, g, me, name, seconds, total, targetWords, picking, onCard } = props;
   const target = `${RANK_LABEL[g.target.rank]}${g.target.suit ? SUIT_SYMBOL[g.target.suit] : ''}`;
@@ -218,7 +186,8 @@ function TableView(props: TableProps) {
     <div className="table-host table3d">
       <Fallback onError={() => choose('2d')}>
         <Suspense fallback={<div className="table3d-loading">Setting the table…</div>}>
-          <Table3D players={state.players} me={me} g={g} moodOf={moodFor(g)} turnLabel={turnLabelFor(g)} picking={picking} onCard={onCard} />
+          <Table3D players={state.players} me={me} g={g} moodOf={moodFor(g)} turnLabel={turnLabelFor(g)} picking={picking} onCard={onCard}
+            selectable={props.selectable} selected={props.selected} onToggle={props.onToggle} />
         </Suspense>
       </Fallback>
       <div className="hud-top">

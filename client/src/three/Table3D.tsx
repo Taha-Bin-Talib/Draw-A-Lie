@@ -1,16 +1,14 @@
-// The 3D card room: a round felt table under a hanging lamp, clay people in their chairs,
-// and real cards that fly onto the table and flip over when someone calls Bluff.
-import { PerformanceMonitor } from '@react-three/drei';
-import { Canvas, useFrame, useThree } from '@react-three/fiber';
+// The Art of Lying in 3D, seen from your own seat: the others around the table, the latest play
+// flying onto the felt, and your own cards fanned in your hand at the bottom of the view.
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { LieState, PublicPlayer } from '../../../shared/types.ts';
+import { cardImageUrl, type Card, type LieState, type PublicPlayer } from '../../../shared/types.ts';
 import type { Mood } from '../components/clay.tsx';
 import { Person3D } from './Person3D.tsx';
-import { CARD_CREAM, clayBump, feltTexture, urlTexture, woodTexture } from './textures.ts';
+import { InHands, RoomCanvas, seatPos, useSkin } from './scene.tsx';
+import { CARD_CREAM, urlTexture } from './textures.ts';
 
-const R = 3; // table radius
-const SEAT_R = 3.9;
 const CARD = { w: 0.86, h: 1.2, t: 0.01 };
 
 export interface Table3DProps {
@@ -21,77 +19,34 @@ export interface Table3DProps {
   turnLabel: (id: string) => string | null;
   picking: boolean;
   onCard: (i: number) => void;
-}
-
-/** Seat k places from you (0 = you, at the camera side); the next player in turn sits on your left. */
-function seatPos(k: number, n: number, r = SEAT_R): [number, number, number] {
-  const a = Math.PI / 2 + (k * 2 * Math.PI) / n;
-  return [r * Math.cos(a), 0, r * Math.sin(a)];
+  /** Your hand, held in 3D. */
+  selectable: boolean;
+  selected: number[];
+  onToggle: (id: number) => void;
 }
 
 export default function Table3D(props: Table3DProps) {
-  const small = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 700;
-  // Start sharp; if the device struggles, drop resolution and shadows to keep the game smooth.
-  const [dpr, setDpr] = useState(small ? 1.5 : 2);
-  const [shadows, setShadows] = useState(!small);
   return (
-    <Canvas
-      className="table3d-canvas"
-      shadows={shadows}
-      dpr={dpr}
-      camera={{ position: [0, 4.6, 6.6], fov: 42, near: 0.1, far: 60 }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => {
-        gl.toneMapping = THREE.ACESFilmicToneMapping;
-        gl.toneMappingExposure = 1.05;
-      }}
-    >
-      <PerformanceMonitor onDecline={() => { setDpr(1); setShadows(false); }} flipflops={2} onFallback={() => setDpr(0.85)}>
-        <Scene {...props} />
-      </PerformanceMonitor>
-    </Canvas>
+    <RoomCanvas>
+      <Scene {...props} />
+    </RoomCanvas>
   );
 }
 
-function CameraRig() {
-  const { camera, size } = useThree();
-  const portrait = size.width / size.height < 1;
-  useFrame((_, dt) => {
-    // On a phone held upright, step back and look down more so the whole table and everyone fits.
-    const pos = portrait ? new THREE.Vector3(0, 6.9, 7.9) : new THREE.Vector3(0, 4.6, 6.4);
-    camera.position.lerp(pos, 1 - Math.exp(-dt * 3));
-    (camera as THREE.PerspectiveCamera).fov = portrait ? 50 : 42;
-    camera.updateProjectionMatrix();
-    camera.lookAt(0, portrait ? 0 : 0.25, portrait ? -0.3 : 0.3);
-  });
-  return null;
-}
-
-function Scene({ players, me, g, moodOf, turnLabel, picking, onCard }: Table3DProps) {
+function Scene({ players, me, g, moodOf, turnLabel, picking, onCard, selectable, selected, onToggle }: Table3DProps) {
   const n = players.length;
   const myIdx = Math.max(0, players.findIndex((p) => p.id === me));
-  const seatOf = (id: string) => {
-    const i = players.findIndex((p) => p.id === id);
-    return seatPos((i - myIdx + n) % n, n);
-  };
+  const seatOf = (id: string) => seatPos((players.findIndex((p) => p.id === id) - myIdx + n) % n, n);
   const activePos = useMemo(() => new THREE.Vector3(...seatOf(g.activeId)).setY(1.1), [g.activeId, n, myIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   const center = useMemo(() => new THREE.Vector3(0, 0, 0.3), []);
+  const mySeat = players[myIdx]?.seat ?? 0;
 
   return (
     <>
-      <CameraRig />
-      <color attach="background" args={['#1a110e']} />
-      <fog attach="fog" args={['#1a110e', 11, 24]} />
-      <Room />
-      <Lamp />
-      <TableModel />
       <Pile count={g.pileCount} />
-      <PlayedCards g={g} from={g.play ? new THREE.Vector3(...seatOf(g.play.playerId)).setY(1) : center} picking={picking} onCard={onCard} />
-      {players.map((p) => {
-        if (p.id === me) return null; // you are the camera
-        const pos = seatOf(p.id);
-        const lookAt = p.id === g.activeId ? center : activePos;
-        return (
+      <PlayedCards g={g} from={g.play ? (g.play.playerId === me ? new THREE.Vector3(0, 1.4, 4.2) : new THREE.Vector3(...seatOf(g.play.playerId)).setY(1)) : center} picking={picking} onCard={onCard} />
+      {players.map((p) =>
+        p.id === me ? null : (
           <Person3D
             key={p.id}
             seat={p.seat}
@@ -102,123 +57,20 @@ function Scene({ players, me, g, moodOf, turnLabel, picking, onCard }: Table3DPr
             mood={moodOf(p.id)}
             turn={turnLabel(p.id)}
             away={!p.connected}
-            position={pos}
-            lookAt={lookAt}
+            position={seatOf(p.id)}
+            lookAt={p.id === g.activeId ? center : activePos}
           />
-        );
-      })}
-      <MyHands cards={g.handCounts[me] ?? 0} />
+        ),
+      )}
+      <InHands>
+        <HandFan cards={g.you.hand} seat={mySeat} selectable={selectable} selected={selected} onToggle={onToggle} target={g.target} />
+      </InHands>
     </>
-  );
-}
-
-function Room() {
-  const wood = useMemo(() => {
-    const t = woodTexture().clone();
-    t.repeat.set(6, 6);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  return (
-    <>
-      <hemisphereLight args={['#ffd9b0', '#2a1610', 0.45]} />
-      <ambientLight intensity={0.18} color="#ffcfa0" />
-      {/* floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.9, 0]} receiveShadow>
-        <circleGeometry args={[22, 48]} />
-        <meshStandardMaterial map={wood} roughness={0.9} />
-      </mesh>
-      {/* far walls, dim and warm */}
-      <mesh position={[0, 3, 0]}>
-        <cylinderGeometry args={[16, 16, 14, 40, 1, true]} />
-        <meshStandardMaterial color="#3b281f" side={THREE.BackSide} roughness={1} />
-      </mesh>
-    </>
-  );
-}
-
-function Lamp() {
-  const light = useRef<THREE.SpotLight>(null);
-  const target = useMemo(() => new THREE.Object3D(), []);
-  useEffect(() => {
-    if (light.current) light.current.target = target;
-  }, [target]);
-  return (
-    <group>
-      <primitive object={target} position={[0, 0, 0]} />
-      <spotLight
-        ref={light}
-        position={[0, 6.2, 0]}
-        angle={0.72}
-        penumbra={0.65}
-        intensity={62}
-        distance={18}
-        decay={1.6}
-        color="#ffe2b8"
-        castShadow
-        shadow-mapSize={[1024, 1024]}
-        shadow-bias={-0.0004}
-      />
-      {/* the shade and cord */}
-      <mesh position={[0, 9.5, 0]}>
-        <cylinderGeometry args={[0.02, 0.02, 6, 6]} />
-        <meshStandardMaterial color="#111" />
-      </mesh>
-      <mesh position={[0, 6.6, 0]}>
-        <coneGeometry args={[1.1, 0.9, 32, 1, true]} />
-        <meshStandardMaterial color="#2f4a3a" side={THREE.DoubleSide} roughness={0.6} metalness={0.2} />
-      </mesh>
-      <mesh position={[0, 6.35, 0]}>
-        <sphereGeometry args={[0.22, 16, 12]} />
-        <meshStandardMaterial color="#fff3d6" emissive="#ffd9a0" emissiveIntensity={3} />
-      </mesh>
-    </group>
-  );
-}
-
-function TableModel() {
-  const felt = feltTexture();
-  const rimWood = useMemo(() => {
-    const t = woodTexture().clone();
-    t.repeat.set(8, 1);
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  return (
-    <group>
-      {/* felt top */}
-      <mesh position={[0, -0.04, 0]} receiveShadow>
-        <cylinderGeometry args={[R, R, 0.08, 72]} />
-        <meshStandardMaterial map={felt} roughness={1} />
-      </mesh>
-      {/* painted pale ring */}
-      <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[R * 0.84, R * 0.855, 96]} />
-        <meshStandardMaterial color="#d59a8f" roughness={1} transparent opacity={0.6} />
-      </mesh>
-      {/* padded wooden rim */}
-      <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <torusGeometry args={[R + 0.05, 0.17, 18, 96]} />
-        <meshStandardMaterial map={rimWood} color="#9a6a50" roughness={0.6} bumpMap={clayBump()} bumpScale={0.3} />
-      </mesh>
-      {/* apron and pedestal */}
-      <mesh position={[0, -0.32, 0]} castShadow>
-        <cylinderGeometry args={[R - 0.1, R - 0.35, 0.5, 64]} />
-        <meshStandardMaterial map={rimWood} color="#6a4430" roughness={0.8} />
-      </mesh>
-      <mesh position={[0, -1.15, 0]} castShadow>
-        <cylinderGeometry args={[0.35, 0.5, 1.5, 24]} />
-        <meshStandardMaterial color="#3d2519" roughness={0.8} />
-      </mesh>
-      <mesh position={[0, -1.85, 0]} receiveShadow>
-        <cylinderGeometry args={[1.3, 1.4, 0.12, 32]} />
-        <meshStandardMaterial color="#3d2519" roughness={0.8} />
-      </mesh>
-    </group>
   );
 }
 
 const creamMat = new THREE.MeshStandardMaterial({ color: CARD_CREAM, roughness: 0.75 });
+const edgeMat = new THREE.MeshBasicMaterial({ color: '#8e8574' });
 
 /** The face-up pile, a loose stack behind the latest play. */
 function Pile({ count }: { count: number }) {
@@ -248,9 +100,8 @@ function PlayedCards({ g, from, picking, onCard }: { g: LieState; from: THREE.Ve
           key={i}
           url={src}
           revealUrl={play.revealed?.index === i ? play.revealed.realImage : null}
-          painted={!!play.revealed?.painted && play.revealed.index === i}
           from={from}
-          to={new THREE.Vector3((i - (n - 1) / 2) * (CARD.w + 0.18), 0.014 + i * 0.002, 0.55)}
+          to={new THREE.Vector3((i - (n - 1) / 2) * (CARD.w + 0.18), 0.014 + i * 0.002, 0.7)}
           spin={Math.sin(i * 7.7 + n) * 0.12}
           delay={i * 0.09}
           picking={picking}
@@ -261,8 +112,8 @@ function PlayedCards({ g, from, picking, onCard }: { g: LieState; from: THREE.Ve
   );
 }
 
-function FlyingCard({ url, revealUrl, painted, from, to, spin, delay, picking, onClick }: {
-  url: string; revealUrl: string | null; painted: boolean; from: THREE.Vector3; to: THREE.Vector3; spin: number; delay: number;
+function FlyingCard({ url, revealUrl, from, to, spin, delay, picking, onClick }: {
+  url: string; revealUrl: string | null; from: THREE.Vector3; to: THREE.Vector3; spin: number; delay: number;
   picking: boolean; onClick: () => void;
 }) {
   const ref = useRef<THREE.Group>(null);
@@ -274,25 +125,24 @@ function FlyingCard({ url, revealUrl, painted, from, to, spin, delay, picking, o
   const faceMesh = useRef<THREE.Mesh>(null);
 
   useFrame(({ clock }) => {
-    const g = ref.current;
-    if (!g) return;
+    const grp = ref.current;
+    if (!grp) return;
     const now = clock.elapsedTime;
     if (start.current === null) start.current = now + delay;
     const t = THREE.MathUtils.clamp((now - start.current) / 0.55, 0, 1);
     const e = 1 - Math.pow(1 - t, 3);
-    // throw: an arc from the seat to the table with a spin that settles
-    g.position.lerpVectors(from, to, e);
-    g.position.y += Math.sin(e * Math.PI) * 0.9 + (hover && t === 1 ? 0.06 : 0);
-    g.rotation.set(0, spin + (1 - e) * 2.4, 0);
+    // thrown: an arc from the seat to the felt with a spin that settles
+    grp.position.lerpVectors(from, to, e);
+    grp.position.y += Math.sin(e * Math.PI) * 0.9 + (hover && t === 1 ? 0.06 : 0);
+    grp.rotation.set(0, spin + (1 - e) * 2.4, 0);
     // a call lifts the card toward you and flips it to show what's really under the paint
     if (revealUrl) {
       if (revealStart.current === null) revealStart.current = now;
       const r = THREE.MathUtils.clamp((now - revealStart.current) / 1.1, 0, 1);
-      const lift = Math.sin(Math.min(r, 0.5) * Math.PI) * 0.8 + (r > 0.5 ? 0.8 - (r - 0.5) * 1.2 : 0);
-      g.position.y += Math.max(0, lift);
-      g.position.z += r * 0.6;
-      g.rotation.x = Math.min(1, r * 2) * 1.05; // tip the face up toward you
-      g.rotation.z = (Math.PI / 2) * Math.sin(r * Math.PI); // edge-on halfway, where the face is swapped
+      grp.position.y += Math.min(1, r * 2) * 0.9;
+      grp.position.z += r * 0.8;
+      grp.rotation.x = Math.min(1, r * 2) * 1.0; // tip the face up toward you
+      grp.rotation.z = (Math.PI / 2) * Math.sin(r * Math.PI); // edge-on halfway, where the face is swapped
       if (faceMesh.current && real && r > 0.5 && faceMesh.current.material !== real) faceMesh.current.material = real;
     }
   });
@@ -323,7 +173,7 @@ function FlyingCard({ url, revealUrl, painted, from, to, spin, delay, picking, o
       </mesh>
       {picking && (
         <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-          <ringGeometry args={[0.5, 0.56, 4, 1, Math.PI / 4]} />
+          <ringGeometry args={[0.66, 0.72, 4, 1, Math.PI / 4]} />
           <meshBasicMaterial color="#e8a13a" />
         </mesh>
       )}
@@ -331,21 +181,154 @@ function FlyingCard({ url, revealUrl, painted, from, to, spin, delay, picking, o
   );
 }
 
-/** Your own clay hands resting on the rim at the bottom of the view. */
-function MyHands({ cards }: { cards: number }) {
-  const skin = useMemo(() => new THREE.MeshStandardMaterial({ color: '#e9b98f', roughness: 0.8, bumpMap: clayBump(), bumpScale: 0.6 }), []);
-  const g = useRef<THREE.Group>(null);
-  useFrame(({ clock }) => {
-    if (g.current) g.current.position.y = 0.12 + Math.sin(clock.elapsedTime * 1.4) * 0.01;
-  });
-  if (cards === 0) return null;
+// ---------- your hand: cards fanned in a clay hand, like holding them for real ----------
+
+const HAND_CARD = { w: 0.34, h: 0.476 };
+const SKINS = ['#e9b98f', '#d9a77c', '#f0caa2', '#c48b62', '#e7b48a', '#f2c9a0', '#a8714c', '#ebbd94'];
+
+function HandFan({ cards, seat, selectable, selected, onToggle, target }: {
+  cards: Card[]; seat: number; selectable: boolean; selected: number[]; onToggle: (id: number) => void; target: LieState['target'];
+}) {
+  const { size, gl } = useThree();
+  const portrait = size.width / size.height < 1;
+  const skin = useSkin(SKINS[seat % SKINS.length]);
+  // Where the hand sits in front of your eyes (camera space: -z is ahead).
+  const pivot = portrait ? new THREE.Vector3(0, -1.42, -1.45) : new THREE.Vector3(0.3, -1.24, -1.6);
+  const radius = portrait ? 0.86 : 0.78;
+  const n = cards.length;
+  // Spread the fan, but never so tight that a card is hard to tap; past that, drag to scroll the fan.
+  const minStep = portrait ? 0.12 : 0.085;
+  const step = n > 1 ? Math.max(minStep, Math.min(0.15, 1.1 / (n - 1))) : 0;
+  const span = step * Math.max(0, n - 1);
+  const maxAngle = portrait ? 0.5 : 0.7; // how far round the fan you can see
+  const scrollMax = Math.max(0, span / 2 - maxAngle + step);
+  const [scroll, setScroll] = useState(0);
+  const drag = useRef<{ x: number; s: number; moved: boolean } | null>(null);
+  const justDragged = useRef(false);
+
+  useEffect(() => {
+    setScroll((s) => THREE.MathUtils.clamp(s, -scrollMax, scrollMax));
+  }, [scrollMax]);
+
+  useEffect(() => {
+    const el = gl.domElement;
+    const move = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      const dx = e.clientX - d.x;
+      if (Math.abs(dx) > 8) d.moved = true;
+      if (d.moved) setScroll(THREE.MathUtils.clamp(d.s - dx * (2.2 / size.width), -scrollMax, scrollMax));
+    };
+    const up = () => {
+      if (drag.current?.moved) {
+        justDragged.current = true;
+        setTimeout(() => (justDragged.current = false), 60);
+      }
+      drag.current = null;
+    };
+    el.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    return () => {
+      el.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+  }, [gl, scrollMax, size.width]);
+
+  const isTarget = (c: Card) => c.rank === target.rank && (!target.suit || c.suit === target.suit);
+
   return (
-    <group ref={g} position={[0, 0.12, R + 0.35]}>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 1.1, 0, -0.05]} material={skin} scale={[1.1, 0.55, 1.3]} castShadow>
-          <sphereGeometry args={[0.16, 16, 12]} />
+    <group position={pivot} rotation={[0.28, 0, 0]}>
+      {cards.map((c, i) => {
+        const angle = (i - (n - 1) / 2) * step - scroll;
+        if (Math.abs(angle) > maxAngle + step * 0.5) return null;
+        return (
+          <HandCard
+            key={c.id}
+            card={c}
+            angle={angle}
+            radius={radius}
+            z={i * 0.004}
+            selected={selected.includes(c.id)}
+            match={selectable && isTarget(c)}
+            selectable={selectable}
+            onDown={(x) => (drag.current = { x, s: scroll, moved: false })}
+            onTap={() => {
+              if (!justDragged.current && selectable) onToggle(c.id);
+            }}
+          />
+        );
+      })}
+      {/* the clay hand holding them: a palm behind, a thumb pressing on the front */}
+      {n > 0 && (
+        <>
+          <mesh position={[0.02, 0.1, -0.06]} material={skin} scale={[1.1, 0.95, 0.55]}>
+            <sphereGeometry args={[0.25, 22, 16]} />
+          </mesh>
+          <mesh position={[0.08, 0.34, n * 0.004 + 0.05]} rotation={[0, 0, -0.55]} material={skin}>
+            <capsuleGeometry args={[0.07, 0.24, 8, 14]} />
+          </mesh>
+          <mesh position={[0.17, 0.44, n * 0.004 + 0.07]} material={skin} scale={[1, 0.8, 0.5]}>
+            <sphereGeometry args={[0.06, 12, 10]} />
+          </mesh>
+          <mesh position={[0.06, -0.28, -0.08]} rotation={[0.2, 0, 0.1]} material={skin}>
+            <capsuleGeometry args={[0.14, 0.36, 8, 14]} />
+          </mesh>
+        </>
+      )}
+    </group>
+  );
+}
+
+function HandCard({ card, angle, radius, z, selected, match, selectable, onDown, onTap }: {
+  card: Card; angle: number; radius: number; z: number; selected: boolean; match: boolean; selectable: boolean;
+  onDown: (x: number) => void; onTap: () => void;
+}) {
+  const ref = useRef<THREE.Group>(null);
+  const [hover, setHover] = useState(false);
+  // Unlit, so the cards in your hand read clearly whatever the lamp is doing.
+  const face = useMemo(() => new THREE.MeshBasicMaterial({ map: urlTexture(cardImageUrl(card)), color: '#ece4d4' }), [card]);
+  useFrame((_, dt) => {
+    const g = ref.current;
+    if (!g) return;
+    const out = radius + (selected ? 0.13 : hover && selectable ? 0.04 : 0);
+    g.position.x = THREE.MathUtils.damp(g.position.x, Math.sin(angle) * out, 14, dt);
+    g.position.y = THREE.MathUtils.damp(g.position.y, Math.cos(angle) * out, 14, dt);
+    g.position.z = z + (selected ? 0.05 : 0);
+    g.rotation.z = THREE.MathUtils.damp(g.rotation.z, -angle, 14, dt);
+  });
+  return (
+    <group
+      ref={ref}
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        onDown(e.clientX);
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onTap();
+      }}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHover(true);
+        if (selectable) document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHover(false);
+        document.body.style.cursor = '';
+      }}
+    >
+      <mesh material={face}>
+        <planeGeometry args={[HAND_CARD.w, HAND_CARD.h]} />
+      </mesh>
+      <mesh position={[0, 0, -0.002]} material={edgeMat}>
+        <planeGeometry args={[HAND_CARD.w + 0.006, HAND_CARD.h + 0.006]} />
+      </mesh>
+      {(selected || match) && (
+        <mesh position={[0, 0, -0.003]}>
+          <planeGeometry args={[HAND_CARD.w + 0.04, HAND_CARD.h + 0.04]} />
+          <meshBasicMaterial color={selected ? '#f6d77a' : '#e8a13a'} transparent opacity={selected ? 1 : 0.45} />
         </mesh>
-      ))}
+      )}
     </group>
   );
 }

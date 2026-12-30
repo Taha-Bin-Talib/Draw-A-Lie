@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { IMPOSTOR_PALETTE, TIMES, type ClientState, type ImpostorState, type Stroke } from '../../../shared/types.ts';
 import { act, emit, socket, type LiveStroke } from '../net.ts';
 import { Avatar, Timer, sfx } from './common.tsx';
 import { PaintCanvas } from './PaintCanvas.tsx';
+import { Fallback, ViewToggle, useView } from './view3d.tsx';
+
+const Impostor3D = lazy(() => import('../three/Impostor3D.tsx'));
 
 export function ImpostorTable({ state, seconds, live }: { state: ClientState; seconds: number | null; live: LiveStroke | null }) {
   const g = state.game as ImpostorState;
@@ -12,6 +15,9 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
   const isHost = player(me)?.isHost;
   const iAmOut = g.out.includes(me);
   const [guess, setGuess] = useState('');
+  const { view, choose } = useView();
+  const canVoteFor = (id: string) => g.phase === 'discuss' && !iAmOut && id !== me && !g.out.includes(id);
+  const vote = (id: string) => act({ type: 'vote', targetId: id });
 
   useEffect(() => {
     if (g.phase === 'voteResult') sfx(g.lastVote?.wasImpostor ? 'truth' : 'liar');
@@ -77,6 +83,44 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
         </form>
       )}
 
+      {view === '3d' ? (
+        <>
+          <div className="table-host table3d imp3d">
+            <Fallback onError={() => choose('2d')}>
+              <Suspense fallback={<div className="table3d-loading">Setting the table…</div>}>
+                <Impostor3D players={state.players} me={me} g={g} live={live} canVote={canVoteFor} onVote={vote} />
+              </Suspense>
+            </Fallback>
+            <ViewToggle view={view} choose={choose} />
+          </div>
+          {g.phase === 'discuss' && !iAmOut && (
+            <div className="action-bar mine vote-bar">
+              <span className="bar-hint">Vote — tap a player at the table or here:</span>
+              <div className="bar-buttons">
+                {g.order.filter(canVoteFor).map((id) => (
+                  <button key={id} className={`btn ${g.you.votedFor === id ? 'liar' : 'ghost'} small`} onClick={() => vote(id)}>
+                    {name(id)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {g.phase === 'draw' && g.drawerId === me && (
+            <div className="sheet" role="dialog" aria-label="Your drawing">
+              <div className="sheet-inner">
+                <Timer seconds={seconds} total={total} />
+                <div className="painter-head">
+                  <h2>Your turn — add to your drawing</h2>
+                  <p className="muted">Round {g.drawRound} of 3 · {g.you.role === 'impostor' ? `hint: ${g.you.hint}` : `word: ${g.you.word}`}</p>
+                </div>
+                <DrawTile id={me} me={me} g={g} live={live} />
+              </div>
+            </div>
+          )}
+        </>
+      ) : (
+      <>
+      <div className="row"><ViewToggle view={view} choose={choose} /></div>
       <div className="canvases">
         {g.order.map((id) => {
           const p = player(id);
@@ -118,6 +162,8 @@ export function ImpostorTable({ state, seconds, live }: { state: ClientState; se
           );
         })}
       </div>
+      </>
+      )}
 
       {g.phase === 'end' && isHost && (
         <div className="row center">

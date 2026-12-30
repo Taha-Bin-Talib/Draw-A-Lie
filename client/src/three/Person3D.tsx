@@ -19,6 +19,13 @@ interface Props {
   /** Where this person sits, and the point they should look at. */
   position: [number, number, number];
   lookAt: THREE.Vector3;
+  /** Impostor mode: the drawing they hold up instead of cards. */
+  board?: THREE.Texture | null;
+  /** Extra label under the name, like 'voted' or 'impostor'. */
+  badge?: string | null;
+  /** Ringed: e.g. the person you voted for. */
+  marked?: boolean;
+  onClick?: () => void;
 }
 
 function useClay(color: string) {
@@ -31,7 +38,7 @@ function useClay(color: string) {
 const ink = new THREE.MeshStandardMaterial({ color: '#1e1512', roughness: 0.5 });
 const eyeWhite = new THREE.MeshStandardMaterial({ color: '#fbf7ef', roughness: 0.25 });
 
-export function Person3D({ seat, name, isMe, cards, stars, mood, turn, away, position, lookAt }: Props) {
+export function Person3D({ seat, name, isMe, cards, stars, mood, turn, away, position, lookAt, board, badge, marked, onClick }: Props) {
   const look = lookFor(seat);
   const skin = useClay(look.skin);
   const sweater = useClay(look.sweater);
@@ -82,7 +89,14 @@ export function Person3D({ seat, name, isMe, cards, stars, mood, turn, away, pos
   const fan = Math.min(5, Math.max(1, Math.ceil(cards / 4)));
 
   return (
-    <group ref={root} position={position} rotation={[0, facing, 0]}>
+    <group
+      ref={root}
+      position={position}
+      rotation={[0, facing, 0]}
+      onClick={onClick ? (e) => { e.stopPropagation(); onClick(); } : undefined}
+      onPointerOver={onClick ? () => (document.body.style.cursor = 'pointer') : undefined}
+      onPointerOut={onClick ? () => (document.body.style.cursor = '') : undefined}
+    >
       <group ref={body}>
         {/* chair back */}
         <mesh position={[0, 0.05, -0.55]} castShadow>
@@ -108,7 +122,19 @@ export function Person3D({ seat, name, isMe, cards, stars, mood, turn, away, pos
           </group>
         ))}
         {/* a fan of cards held in the left hand, backs out */}
-        {cards > 0 && (
+        {board && (
+          <group position={[0, 0.72, 0.86]} rotation={[-0.28, 0, 0]}>
+            <mesh castShadow>
+              <boxGeometry args={[1.0, 1.36, 0.04]} />
+              <meshStandardMaterial color="#8a5a3a" roughness={0.8} />
+            </mesh>
+            <mesh position={[0, 0, 0.022]}>
+              <planeGeometry args={[0.9, 1.26]} />
+              <meshStandardMaterial map={board} roughness={0.9} />
+            </mesh>
+          </group>
+        )}
+        {!board && cards > 0 && (
           <group position={[-0.3, 0.3, 0.78]} rotation={[-0.9, 0.2, 0]}>
             {Array.from({ length: fan }, (_, i) => (
               <mesh key={i} position={[0, 0.12, i * 0.004]} rotation={[0, 0, (i - (fan - 1) / 2) * 0.22]} material={backMat} castShadow>
@@ -154,14 +180,18 @@ export function Person3D({ seat, name, isMe, cards, stars, mood, turn, away, pos
           <Hair style={look.style} hair={hair} cap={sweaterDark} />
         </group>
       </group>
-      <Html position={[0, 1.78, 0]} center distanceFactor={9} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className={`tag3d ${turn ? 'active' : ''} ${away ? 'away' : ''} ${isMe ? 'me' : ''}`}>
+      <Html position={[0, board ? 2.0 : 1.78, 0]} center distanceFactor={9} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+        <div className={`tag3d ${turn ? 'active' : ''} ${away ? 'away' : ''} ${isMe ? 'me' : ''} ${marked ? 'marked' : ''}`}>
           {turn && <span className="seat-turn">{turn}</span>}
           <b>{name}</b>
-          <span className="seat-meta">
-            <span className="mini-back" /> {cards}
-            {stars > 0 && <span className="stars">{'★'.repeat(stars)}</span>}
-          </span>
+          {board === undefined ? (
+            <span className="seat-meta">
+              <span className="mini-back" /> {cards}
+              {stars > 0 && <span className="stars">{'★'.repeat(stars)}</span>}
+            </span>
+          ) : (
+            badge && <span className="seat-meta">{badge}</span>
+          )}
         </div>
       </Html>
     </group>
