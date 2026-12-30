@@ -382,16 +382,17 @@ function ActionBar({ g, me, name, targetWords, sel, picking, callRank, setCallRa
         <button className="btn ghost small" onClick={onCancelPick}>Cancel</button>
       </>
     );
-  } else if (y.canCall) {
+  } else if (y.canPass) {
     const last = g.play;
+    const own = last?.playerId === me;
     const lastWasFinal = last && g.handCounts[last.playerId] === 0;
     body = (
       <>
         <span className="bar-hint">
-          {lastWasFinal ? `${name(last!.playerId)} just played their last card!` : `Your move: ${name(last?.playerId ?? null)} claimed ${last?.count ?? 0} × ${targetWords}`}
+          {own ? `Everyone passed on your ${last?.count ?? 0} × ${targetWords}. Add more on top, or pass` : lastWasFinal ? `${name(last!.playerId)} just played their last card!` : `Your move: ${name(last?.playerId ?? null)} claimed ${last?.count ?? 0} × ${targetWords}`}
         </span>
         <div className="bar-buttons">
-          <button className="btn liar" onClick={onBluff}>Bluff!</button>
+          {y.canCall && <button className="btn liar" onClick={onBluff}>Bluff!</button>}
           <button className="btn ghost" onClick={onPass}>{lastWasFinal ? 'Let it go' : 'Pass'}</button>
           {y.canAdd && (
             <button className="btn" disabled={!sel.length} onClick={onPlay} title="Pick cards from your hand first">
@@ -411,7 +412,7 @@ function ActionBar({ g, me, name, targetWords, sel, picking, callRank, setCallRa
       : '';
     body = <span className="bar-hint muted">{text}{g.phase === 'respond' && g.play?.playerId === me ? ' — hold your nerve' : ''}</span>;
   }
-  const mine = y.canLead || y.canCall;
+  const mine = y.canLead || y.canPass;
   return (
     <div className={`action-bar ${mine ? 'mine' : ''}`}>
       {body}

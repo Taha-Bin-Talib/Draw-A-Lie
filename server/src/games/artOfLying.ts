@@ -5,8 +5,9 @@
 //   - call Bluff on one card of the most recent play,
 //   - pass, or
 //   - add 1–4 cards of their own, claimed as the same target.
-// If everyone passes back to the last player who played, the trick ends: the pile is cleared and
-// that player leads the next trick and calls a new target. Whoever wins a trick (everyone passes on
+// The trick ends after n+1 passes in a row (n = players): the turn goes all the way round, the last
+// player who played may add more on top of their own claim or pass, and one more pass after that ends it.
+// Then the pile is cleared and that player leads the next trick and calls a new target. Whoever wins a trick (everyone passes on
 // their play, or they win a Bluff call) moves one step toward the eraser: three wins earn one use. A call ends the trick too: the loser picks
 // up the pile and the winner leads.
 //
@@ -216,7 +217,6 @@ export class ArtOfLying implements Game {
   /** Hand the turn to a seat that responds to the most recent play. */
   private giveTurn(idx: number) {
     const play = this.play!;
-    if (this.players[idx] === play.playerId) return this.endTrick(); // everyone else passed
     this.activeIdx = idx;
     this.phase = 'respond';
     if (!this.host.isConnected(this.activeId)) {
@@ -240,6 +240,7 @@ export class ArtOfLying implements Game {
     // The last player to play emptied their hand and the play stood: they win the round.
     if (this.hands.get(play.playerId)!.length === 0) return this.winRound(play.playerId);
     this.passes++;
+    if (this.passes >= this.players.length + 1) return this.endTrick(); // n+1 passes in a row
     this.giveTurn(this.next(this.activeIdx));
   }
 
@@ -427,7 +428,7 @@ export class ArtOfLying implements Game {
         paint,
         waiting: painting && !paint,
         canLead: this.phase === 'lead' && myTurn,
-        canCall: this.phase === 'respond' && myTurn,
+        canCall: this.phase === 'respond' && myTurn && play?.playerId !== viewerId, // never on your own play
         canPass: this.phase === 'respond' && myTurn,
         canAdd: this.canAdd(viewerId),
         eraser: {

@@ -77,7 +77,7 @@ export function HowToPlay() {
             <span className="step-num sky">3</span>
             <h3>Bluff, pass or add</h3>
             <CallArt />
-            <p>Next player: zoom in, then call Bluff on a card, pass, or add your own cards. Painted? The liar takes the pile. Real? You do. If everyone passes, the pile is cleared.</p>
+            <p>Next player: zoom in, then call Bluff on a card, pass, or add your own cards. Painted? The liar takes the pile. Real? You do. After everyone passes, plus one more pass, the pile is cleared.</p>
             <span className="step-foot sky">Catch lies for points</span>
           </article>
         </div>

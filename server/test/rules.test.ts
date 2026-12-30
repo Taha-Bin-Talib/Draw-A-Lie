@@ -140,11 +140,18 @@ describe('Art of Lying (turn by turn)', () => {
     expect(v.play!.playerId).toBe('b');
   });
 
-  it('when everyone passes the pile is cleared and the last player leads the next target', () => {
+  it('after n+1 passes in a row the pile is cleared and the last player leads the next target', () => {
     playNow('a', [fakeOf('a').id]);
     expect(g.handle('b', { type: 'pass' })).toBeNull();
     expect(g.view('c')).toMatchObject({ phase: 'respond', activeId: 'c' });
     g.handle('c', { type: 'pass' });
+    // n+1 = 4 passes: the turn comes back to a, who may add on top of their own play but not call it
+    expect(g.view('a')).toMatchObject({ phase: 'respond', activeId: 'a' });
+    expect(g.view('a').you).toMatchObject({ canPass: true, canAdd: true, canCall: false });
+    expect(g.handle('a', { type: 'call', index: 0 })).toMatch(/own/);
+    g.handle('a', { type: 'pass' });
+    expect(g.view('b')).toMatchObject({ phase: 'respond', activeId: 'b' });
+    g.handle('b', { type: 'pass' });
     expect(g.view('a').phase).toBe('trickEnd');
     expect(g.view('a').pileCount).toBe(0);
     expect(g.view('a').discarded).toBe(2);
